@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Final Alignment Theorem</title>
+<style>
+body {
+    margin: 0;
+    padding: 40px;
+    background: #f2f5f9;
+    color: #263445;
+    font-family: Arial, sans-serif;
+}
+.container {
+    max-width: 1200px;
+    margin: auto;
+}
+h1 {
+    font-size: 30px;
+    color: #17365d;
+}
+h2 {
+    font-size: 19px;
+    margin-top: 30px;
+}
+.card {
+    background: white;
+    border: 1px solid #d5deea;
+    border-radius: 14px;
+    padding: 26px;
+    margin: 20px 0;
+    box-shadow: 0 3px 12px #20304012;
+}
+.theorem {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: 'DejaVu Sans Mono', monospace;
+    font-size: 14px;
+    line-height: 1.7;
+    background: #f4f7fb;
+    padding: 22px;
+    border-radius: 9px;
+}
+.step {
+    padding: 12px 16px;
+    margin: 10px 0;
+    border-left: 5px solid #5b8db8;
+    background: #f5f9fd;
+}
+.warning {
+    border-left-color: #d78a34;
+    background: #fff7eb;
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>Final Alignment Theorem</h1>
+<p>Formal result from AlignmentTheorem.FinalTheorem</p>
+
+<div class="card">
+<h2>Lean theorem statement</h2>
+<div class="theorem">theorem candidate_alignment_final
+    {n : ℕ}
+    (A B : PointCloud n)
+    (i₁ i₂ : Fin n)
+    (hi : i₁ ≠ i₂)
+    (π : Equiv.Perm (Fin n))
+    (R : Vec3 →ₗ[ℝ] Vec3)
+    (t : Vec3)
+    (rho ε : ℝ)
+    (hn : 0 &lt; n)
+    (hε : 0 ≤ ε)
+    (hAradius : HasRadiusBound (centeredCloud A) rho)
+    (hrho : 0 &lt; rho)
+    (ha :
+      cross3 (centeredCloud A i₁)
+        (centeredCloud A i₂) ≠ 0)
+    (hsmall :
+      2 * ε &lt;
+        ‖cross3 (centeredCloud A i₁)
+          (centeredCloud A i₂)‖ / (4 * rho))
+    (hmatch : HasMatchingError A B π R t ε)
+    (hRnorm : ∀ y : Vec3, ‖R y‖ = ‖y‖)
+    (hRcross :
+      ∀ y z : Vec3,
+        R (cross3 y z) = cross3 (R y) (R z)) :
+    -- R_cand = F_b F_aᵀ
+    candidateRotationMatrix
+        (centeredCloud A i₁) (centeredCloud A i₂)
+        (centeredCloud B (π i₁)) (centeredCloud B (π i₂)) =
+      frameMatrix (centeredCloud B (π i₁)) (centeredCloud B (π i₂)) *
+        Matrix.transpose
+          (frameMatrix (centeredCloud A i₁) (centeredCloud A i₂)) ∧
+    -- R_cand ∈ SO(3)
+    Matrix.transpose
+        (candidateRotationMatrix
+          (centeredCloud A i₁) (centeredCloud A i₂)
+          (centeredCloud B (π i₁)) (centeredCloud B (π i₂))) *
+      candidateRotationMatrix
+        (centeredCloud A i₁) (centeredCloud A i₂)
+        (centeredCloud B (π i₁)) (centeredCloud B (π i₂)) = 1 ∧
+    Matrix.det
+        (candidateRotationMatrix
+          (centeredCloud A i₁) (centeredCloud A i₂)
+          (centeredCloud B (π i₁)) (centeredCloud B (π i₂))) = 1 ∧
+    -- t_cand = c_B - R_cand c_A
+    candidateTranslation A B i₁ i₂ π =
+      cloudCentroid B -
+        matrixLinearMap
+          (candidateRotationMatrix
+            (centeredCloud A i₁) (centeredCloud A i₂)
+            (centeredCloud B (π i₁)) (centeredCloud B (π i₂)))
+          (cloudCentroid A) ∧
+    -- bottleneck bound
+    candidateBottleneck A B i₁ i₂ π ≤
+      (2 + 23 * rho ^ 2 /
+        ‖cross3 (centeredCloud A i₁)
+          (centeredCloud A i₂)‖) * ε</div>
+</div>
+
+<div class="card">
+<h2>Mathematical proof structure</h2>
+
+<div class="step">
+<b>1. Point-cloud assumptions</b><br>
+Matching error, centering, radius bounds and nondegenerate anchors.
+</div>
+
+<div class="step">
+<b>2. Frame construction</b><br>
+Construct orthonormal frames from two non-collinear anchor vectors.
+</div>
+
+<div class="step">
+<b>3. Candidate rotation</b><br>
+Build the rotation from the reference and perturbed frame matrices.
+</div>
+
+<div class="step">
+<b>4. Rotation properties</b><br>
+Establish orthogonality and determinant +1.
+</div>
+
+<div class="step">
+<b>5. Translation</b><br>
+Align the point-cloud centroids using the candidate rotation.
+</div>
+
+<div class="step">
+<b>6. Final error guarantee</b><br>
+Bound the bottleneck matching error of the constructed alignment.
+</div>
+</div>
+
+<div class="card warning">
+<h2>What this theorem establishes</h2>
+It gives a quantitative guarantee for the constructed rigid alignment.
+It does not prove that this candidate is globally optimal among all
+possible rotations and translations.
+</div>
+
+</div>
+</body>
+</html>

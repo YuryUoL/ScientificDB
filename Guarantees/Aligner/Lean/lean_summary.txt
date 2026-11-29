@@ -1,0 +1,458 @@
+LEAN PROJECT DECLARATION SUMMARY
+============================================================
+Project: /home/yury/Projects/Lean/AlignmentTheorem
+Lean files found: 23
+
+
+FILE: AlignmentTheorem/AlignmentTheorem.lean
+------------------------------------------------------------
+IMPORTS:
+  import AlignmentTheorem.Basic
+  import AlignmentTheorem.Normalization
+  import AlignmentTheorem.CrossProduct
+  import AlignmentTheorem.FramePerturbation
+  import AlignmentTheorem.RotationBound
+  import AlignmentTheorem.FinalTheorem
+  No declarations found.
+
+FILE: AlignmentTheorem/Basic.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import Mathlib
+  No declarations found.
+
+FILE: AlignmentTheorem/CandidateRotation.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FrameMatrix
+  import AlignmentTheorem.FrameMatrixInverse
+DECLARATIONS:
+  [DEF] matrixLinearMap (line 17)
+    noncomputable def matrixLinearMap (M : Matrix (Fin 3) (Fin 3) ℝ) : Vec3 →ₗ[ℝ] Vec3 where
+  [DEF] candidateRotationMatrix (line 30)
+    noncomputable def candidateRotationMatrix (a1 a2 b1 b2 : Vec3) :
+  [DEF] candidateRotation (line 37)
+    noncomputable def candidateRotation (a1 a2 b1 b2 : Vec3) :
+  [THEOREM] frameMatrix_transpose_mulVec_column (line 45)
+    theorem frameMatrix_transpose_mulVec_column (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (j : Fin 3) : (Matrix.transpose (frameMatrix a1 a2)).mulVec (frameVector a1 a2 j).ofLp =
+  [THEOREM] frameMatrix_mulVec_standard (line 65)
+    theorem frameMatrix_mulVec_standard (a1 a2 : Vec3) (j : Fin 3) : (frameMatrix a1 a2).mulVec (fun i => if i = j then 1 else 0) =
+  [THEOREM] candidateRotation_frameVector (line 82)
+    theorem candidateRotation_frameVector (a1 a2 b1 b2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (hb1 : b1 ≠ 0) (hb : cross3 b1 b2 ≠ 0) (j : Fin 3) : candidateRotation a1 a2 b1 b2 (frameVector a1 a2 j) =
+  [THEOREM] candidateRotation_e1 (line 109)
+    theorem candidateRotation_e1 (a1 a2 b1 b2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (hb1 : b1 ≠ 0) (hb : cross3 b1 b2 ≠ 0) : candidateRotation a1 a2 b1 b2 (frameE1 a1) =
+  [THEOREM] candidateRotation_e2 (line 126)
+    theorem candidateRotation_e2 (a1 a2 b1 b2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (hb1 : b1 ≠ 0) (hb : cross3 b1 b2 ≠ 0) : candidateRotation a1 a2 b1 b2 (frameE2 a1 a2) =
+  [THEOREM] candidateRotation_e3 (line 143)
+    theorem candidateRotation_e3 (a1 a2 b1 b2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (hb1 : b1 ≠ 0) (hb : cross3 b1 b2 ≠ 0) : candidateRotation a1 a2 b1 b2 (frameE3 a1 a2) =
+
+FILE: AlignmentTheorem/CandidateRotationBound.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.CandidateRotation
+  import AlignmentTheorem.FrameRotation
+  import AlignmentTheorem.FramePerturbationBounds
+  import AlignmentTheorem.FrameCoordinateBounds
+  import AlignmentTheorem.FrameCoordinates
+  import AlignmentTheorem.FrameNondegeneracy
+  import AlignmentTheorem.RotationBound
+DECLARATIONS:
+  [THEOREM] candidateRotation_pointwise_bound (line 19)
+    theorem candidateRotation_pointwise_bound (a1 a2 b1 b2 x : Vec3) (R : Vec3 →ₗ[ℝ] Vec3) (rho eta : ℝ) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (ha1_norm : ‖a1‖ ≤ rho) (ha2_norm : ‖a2‖ ≤ rho) (hrho : 0 < rho) (heta : 0 ≤ eta) (heta_small : eta < ‖cross3 a1 a2‖ / (4 * rho)) (heta_le_rho : eta ≤ rho / 4) (herror1 : ‖b1 - R a1‖ ≤ eta) (herror2 : ‖b2 - R a2‖ ≤ eta) (hRnorm : ∀ y : Vec3, ‖R y‖ = ‖y‖) (hRcross : ∀ y z : Vec3, R (cross3 y z) = cross3 (R y) (R z)) (hx : ‖x‖ ≤ rho) : ‖candidateRotation a1 a2 b1 b2 x - R x‖ ≤ rho * (2 * eta / ‖a1‖) + Real.sqrt 2 * rho * (2 * eta / ‖a1‖ + 9 * rho * eta /
+
+FILE: AlignmentTheorem/CenteringError.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+DECLARATIONS:
+  [THEOREM] centering_error_bound (line 13)
+    theorem centering_error_bound {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (n : ℕ) (hn : 0 < n) (t : E) (residual : Fin n → E) (ε : ℝ) (hε : 0 ≤ ε) (hsum : ∑ i : Fin n, residual i = (n : ℝ) • t) (hpoint : ∀ i : Fin n, ‖residual i‖ ≤ ε) :
+  [THEOREM] centered_matching_error (line 64)
+    theorem centered_matching_error {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (x y t : E) (ε : ℝ) (hmatch : ‖x + t - y‖ ≤ ε) (htranslation : ‖t‖ ≤ ε) :
+
+FILE: AlignmentTheorem/CrossProduct.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+DECLARATIONS:
+  [ABBREV] Vec3 (line 10)
+    abbrev Vec3
+  [DEF] cross3 (line 13)
+    def cross3 (x y : Vec3) : Vec3
+  [THEOREM] crossProduct_norm_le (line 18)
+    theorem crossProduct_norm_le (x y : Vec3) :
+  [THEOREM] crossProduct_decomposition (line 27)
+    theorem crossProduct_decomposition (x x' y y' : Vec3) : cross3 x' y' - cross3 x y =
+  [THEOREM] crossProduct_perturbation (line 39)
+    theorem crossProduct_perturbation (x x' y y' : Vec3) : ‖cross3 x' y' - cross3 x y‖ ≤ ‖x' - x‖ * ‖y'‖ +
+
+FILE: AlignmentTheorem/FinalTheorem.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  No declarations found.
+
+FILE: AlignmentTheorem/FrameCoordinateBounds.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FrameCoordinates
+DECLARATIONS:
+  [THEOREM] frameCoordinate_first_abs_le_norm (line 14)
+    theorem frameCoordinate_first_abs_le_norm (a1 a2 x : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) :
+  [THEOREM] frameCoordinate_second_third_abs_sum_le (line 23)
+    theorem frameCoordinate_second_third_abs_sum_le (a1 a2 x : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) : |frameCoordinate a1 a2 x 1| + |frameCoordinate a1 a2 x 2| ≤
+  [THEOREM] frameCoordinate_weighted_bound (line 136)
+    theorem frameCoordinate_weighted_bound (a1 a2 x : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (E1 E2 E3 rho : ℝ) (hE1 : 0 ≤ E1) (hE2 : 0 ≤ E2) (hE23 : E3 ≤ E2) (hx : ‖x‖ ≤ rho) : |frameCoordinate a1 a2 x 0| * E1 + |frameCoordinate a1 a2 x 1| * E2 + |frameCoordinate a1 a2 x 2| * E3 ≤
+
+FILE: AlignmentTheorem/FrameCoordinates.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FrameMatrix
+DECLARATIONS:
+  [DEF] frameCoordinate (line 12)
+    noncomputable def frameCoordinate (a1 a2 x : Vec3)
+  [THEOREM] frameVector_norm (line 18)
+    theorem frameVector_norm (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (j : Fin 3) :
+  [THEOREM] frameCoordinate_abs_le_norm (line 32)
+    theorem frameCoordinate_abs_le_norm (a1 a2 x : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (j : Fin 3) :
+  [THEOREM] frameCoordinate_le_norm (line 49)
+    theorem frameCoordinate_le_norm (a1 a2 x : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (j : Fin 3) :
+  [THEOREM] frameVector_orthonormal (line 59)
+    theorem frameVector_orthonormal (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) :
+  [THEOREM] frameVector_span (line 72)
+    theorem frameVector_span (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) :
+  [THEOREM] frameCoordinates_reconstruct (line 91)
+    theorem frameCoordinates_reconstruct (a1 a2 x : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) : x = ∑ j : Fin 3, (frameCoordinate a1 a2 x j) •
+
+FILE: AlignmentTheorem/FrameGeometry.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FramePerturbation
+  import AlignmentTheorem.CrossProduct
+DECLARATIONS:
+  [THEOREM] frameE1_norm (line 14)
+    theorem frameE1_norm (a1 : Vec3) (ha1 : a1 ≠ 0) :
+  [THEOREM] frameE3_norm (line 22)
+    theorem frameE3_norm (a1 a2 : Vec3) (ha : cross3 a1 a2 ≠ 0) :
+  [THEOREM] frameE2_norm_le_one (line 29)
+    theorem frameE2_norm_le_one (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) :
+  [THEOREM] cross3_inner_left (line 47)
+    theorem cross3_inner_left (x y : Vec3) :
+  [THEOREM] cross3_inner_right (line 54)
+    theorem cross3_inner_right (x y : Vec3) :
+  [THEOREM] frameE2_norm (line 61)
+    theorem frameE2_norm (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) :
+  [THEOREM] frameE1_frameE3_nonzero (line 90)
+    theorem frameE1_frameE3_nonzero (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) :
+  [THEOREM] frameE1_frameE3_orthogonal (line 106)
+    theorem frameE1_frameE3_orthogonal (a1 a2 : Vec3) :
+  [THEOREM] frameE1_frameE2_orthogonal (line 116)
+    theorem frameE1_frameE2_orthogonal (a1 a2 : Vec3) :
+  [THEOREM] frameE2_frameE3_orthogonal (line 125)
+    theorem frameE2_frameE3_orthogonal (a1 a2 : Vec3) :
+  [THEOREM] frameE3_cross_frameE1 (line 134)
+    theorem frameE3_cross_frameE1 (a1 a2 : Vec3) : cross3 (frameE3 a1 a2) (frameE1 a1) =
+  [THEOREM] cross3_triple_product (line 142)
+    theorem cross3_triple_product (x y z : Vec3) : cross3 x (cross3 y z) =
+  [THEOREM] frameE1_cross_frameE2 (line 160)
+    theorem frameE1_cross_frameE2 (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) : cross3 (frameE1 a1) (frameE2 a1 a2) =
+
+FILE: AlignmentTheorem/FrameMatrix.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FrameGeometry
+DECLARATIONS:
+  [DEF] frameVector (line 12)
+    noncomputable def frameVector (a1 a2 : Vec3) :
+  [DEF] frameMatrix (line 26)
+    noncomputable def frameMatrix (a1 a2 : Vec3) :
+  [THEOREM] frameVector_inner (line 33)
+    theorem frameVector_inner (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (i j : Fin 3) : inner ℝ (frameVector a1 a2 i) (frameVector a1 a2 j) =
+  [THEOREM] frameMatrix_orthonormal (line 71)
+    theorem frameMatrix_orthonormal (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (i j : Fin 3) : ∑ k : Fin 3, frameMatrix a1 a2 k i * frameMatrix a1 a2 k j =
+  [THEOREM] frameMatrix_transpose_mul_self (line 87)
+    theorem frameMatrix_transpose_mul_self (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) : Matrix.transpose (frameMatrix a1 a2) *
+  [THEOREM] frameMatrix_transpose_left_inverse (line 98)
+    theorem frameMatrix_transpose_left_inverse (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) : Matrix.transpose (frameMatrix a1 a2) *
+
+FILE: AlignmentTheorem/FrameMatrixInverse.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FrameMatrix
+DECLARATIONS:
+  [THEOREM] frameMatrix_left_inverse (line 13)
+    theorem frameMatrix_left_inverse (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) : Matrix.transpose (frameMatrix a1 a2) *
+  [THEOREM] frameMatrix_coordinate_recovery (line 22)
+    theorem frameMatrix_coordinate_recovery (a1 a2 : Vec3) (ha1 : a1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (i j : Fin 3) : ∑ k : Fin 3, frameMatrix a1 a2 k i * frameMatrix a1 a2 k j =
+
+FILE: AlignmentTheorem/FrameNondegeneracy.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FramePerturbationBounds
+  import AlignmentTheorem.CrossProduct
+DECLARATIONS:
+  [THEOREM] anchors_nonzero_of_cross_ne_zero (line 19)
+    theorem anchors_nonzero_of_cross_ne_zero (a1 a2 : Vec3) (ha : cross3 a1 a2 ≠ 0) :
+  [THEOREM] anchor_cross_norm_le_rho_sq (line 32)
+    theorem anchor_cross_norm_le_rho_sq (a1 a2 : Vec3) (rho : ℝ) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (hrho : 0 ≤ rho) :
+  [THEOREM] eta_le_rho_div_four (line 47)
+    theorem eta_le_rho_div_four (a1 a2 : Vec3) (rho eta : ℝ) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (hrho : 0 < rho) (heta : 0 ≤ eta) (hsmall : eta < ‖cross3 a1 a2‖ / (4 * rho)) :
+  [THEOREM] eta_lt_anchor_norm (line 66)
+    theorem eta_lt_anchor_norm (a1 a2 : Vec3) (rho eta : ℝ) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (ha : cross3 a1 a2 ≠ 0) (hrho : 0 < rho) (heta : 0 ≤ eta) (hsmall : eta < ‖cross3 a1 a2‖ / (4 * rho)) :
+  [THEOREM] perturbed_anchor_nonzero (line 93)
+    theorem perturbed_anchor_nonzero (a1 a2 b1 : Vec3) (rho eta : ℝ) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (ha : cross3 a1 a2 ≠ 0) (hrho : 0 < rho) (heta : 0 ≤ eta) (hsmall : eta < ‖cross3 a1 a2‖ / (4 * rho)) (herror : ‖b1 - a1‖ ≤ eta) :
+  [THEOREM] perturbed_cross_nonzero (line 114)
+    theorem perturbed_cross_nonzero (a1 a2 b1 b2 : Vec3) (rho eta : ℝ) (ha : cross3 a1 a2 ≠ 0) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (hrho : 0 < rho) (heta : 0 ≤ eta) (hsmall : eta < ‖cross3 a1 a2‖ / (4 * rho)) (herror1 : ‖b1 - a1‖ ≤ eta) (herror2 : ‖b2 - a2‖ ≤ eta) :
+  [THEOREM] perturbed_frame_well_defined (line 155)
+    theorem perturbed_frame_well_defined (a1 a2 b1 b2 : Vec3) (rho eta : ℝ) (ha : cross3 a1 a2 ≠ 0) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (hrho : 0 < rho) (heta : 0 ≤ eta) (hsmall : eta < ‖cross3 a1 a2‖ / (4 * rho)) (herror1 : ‖b1 - a1‖ ≤ eta) (herror2 : ‖b2 - a2‖ ≤ eta) :
+
+FILE: AlignmentTheorem/FramePerturbation.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.CrossProduct
+  import AlignmentTheorem.Normalization
+DECLARATIONS:
+  [DEF] normalize3 (line 14)
+    noncomputable def normalize3 (x : Vec3) : Vec3
+  [DEF] frameE1 (line 18)
+    noncomputable def frameE1 (a1 : Vec3) : Vec3
+  [DEF] frameE3 (line 22)
+    noncomputable def frameE3 (a1 a2 : Vec3) : Vec3
+  [DEF] frameE2 (line 26)
+    noncomputable def frameE2 (a1 a2 : Vec3) : Vec3
+  [THEOREM] normalize3_norm (line 30)
+    theorem normalize3_norm (x : Vec3) (hx : x ≠ 0) :
+  [THEOREM] frameE1_perturbation (line 39)
+    theorem frameE1_perturbation (a1 b1 : Vec3) (ha1 : a1 ≠ 0) (hb1 : b1 ≠ 0) : ‖frameE1 b1 - frameE1 a1‖ ≤
+  [THEOREM] anchor_cross_perturbation (line 50)
+    theorem anchor_cross_perturbation (a1 a2 b1 b2 : Vec3) : ‖cross3 b1 b2 - cross3 a1 a2‖ ≤ ‖b1 - a1‖ * ‖b2‖ +
+  [THEOREM] frameE3_perturbation (line 59)
+    theorem frameE3_perturbation (a1 a2 b1 b2 : Vec3) (ha : cross3 a1 a2 ≠ 0) (hb : cross3 b1 b2 ≠ 0) : ‖frameE3 b1 b2 - frameE3 a1 a2‖ ≤ 2 * ‖cross3 b1 b2 - cross3 a1 a2‖ /
+  [THEOREM] frameE2_perturbation (line 73)
+    theorem frameE2_perturbation (a1 a2 b1 b2 : Vec3) (hb1 : b1 ≠ 0) (ha : cross3 a1 a2 ≠ 0) : ‖frameE2 b1 b2 - frameE2 a1 a2‖ ≤ ‖frameE3 b1 b2 - frameE3 a1 a2‖ +
+
+FILE: AlignmentTheorem/FramePerturbationBounds.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FramePerturbation
+  import AlignmentTheorem.FrameGeometry
+DECLARATIONS:
+  [THEOREM] perturbed_anchor_norm_bound (line 15)
+    theorem perturbed_anchor_norm_bound (a2 b2 : Vec3) (rho eta : ℝ) (ha2 : ‖a2‖ ≤ rho) (herror : ‖b2 - a2‖ ≤ eta) :
+  [THEOREM] anchor_cross_perturbation_rho (line 34)
+    theorem anchor_cross_perturbation_rho (a1 a2 b1 b2 : Vec3) (rho eta : ℝ) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (herror1 : ‖b1 - a1‖ ≤ eta) (herror2 : ‖b2 - a2‖ ≤ eta) (hrho : 0 ≤ rho) (heta : 0 ≤ eta) : ‖cross3 b1 b2 - cross3 a1 a2‖ ≤
+  [THEOREM] anchor_cross_perturbation_bound (line 77)
+    theorem anchor_cross_perturbation_bound (a1 a2 b1 b2 : Vec3) (rho eta : ℝ) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (herror1 : ‖b1 - a1‖ ≤ eta) (herror2 : ‖b2 - a2‖ ≤ eta) (hrho : 0 ≤ rho) (heta : 0 ≤ eta) (heta_small : eta ≤ rho / 4) : ‖cross3 b1 b2 - cross3 a1 a2‖ ≤
+  [THEOREM] frameE1_perturbation_bound (line 108)
+    theorem frameE1_perturbation_bound (a1 b1 : Vec3) (eta : ℝ) (ha1 : a1 ≠ 0) (hb1 : b1 ≠ 0) (heta : 0 ≤ eta) (herror : ‖b1 - a1‖ ≤ eta) : ‖frameE1 b1 - frameE1 a1‖ ≤
+  [THEOREM] frameE3_perturbation_bound (line 132)
+    theorem frameE3_perturbation_bound (a1 a2 b1 b2 : Vec3) (rho eta : ℝ) (ha : cross3 a1 a2 ≠ 0) (hb : cross3 b1 b2 ≠ 0) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (herror1 : ‖b1 - a1‖ ≤ eta) (herror2 : ‖b2 - a2‖ ≤ eta) (hrho : 0 ≤ rho) (heta : 0 ≤ eta) (heta_small : eta ≤ rho / 4) : ‖frameE3 b1 b2 - frameE3 a1 a2‖ ≤ 9 * rho * eta /
+  [THEOREM] frameE2_perturbation_bound (line 170)
+    theorem frameE2_perturbation_bound (a1 a2 b1 b2 : Vec3) (rho eta : ℝ) (ha1_nonzero : a1 ≠ 0) (hb1 : b1 ≠ 0) (hb : cross3 b1 b2 ≠ 0) (ha : cross3 a1 a2 ≠ 0) (ha1 : ‖a1‖ ≤ rho) (ha2 : ‖a2‖ ≤ rho) (herror1 : ‖b1 - a1‖ ≤ eta) (herror2 : ‖b2 - a2‖ ≤ eta) (hrho : 0 ≤ rho) (heta : 0 ≤ eta) (heta_small : eta ≤ rho / 4) : ‖frameE2 b1 b2 - frameE2 a1 a2‖ ≤ 2 * eta / ‖a1‖ + 9 * rho * eta /
+
+FILE: AlignmentTheorem/FrameRotation.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FrameGeometry
+DECLARATIONS:
+  [THEOREM] normalize3_linear_map (line 17)
+    theorem normalize3_linear_map (R : Vec3 →ₗ[ℝ] Vec3) (hRnorm : ∀ x : Vec3, ‖R x‖ = ‖x‖) (x : Vec3) :
+  [THEOREM] frameE1_rotation (line 27)
+    theorem frameE1_rotation (R : Vec3 →ₗ[ℝ] Vec3) (hRnorm : ∀ x : Vec3, ‖R x‖ = ‖x‖) (a1 : Vec3) :
+  [THEOREM] frameE3_rotation (line 37)
+    theorem frameE3_rotation (R : Vec3 →ₗ[ℝ] Vec3) (hRnorm : ∀ x : Vec3, ‖R x‖ = ‖x‖) (hRcross : ∀ x y : Vec3, R (cross3 x y) = cross3 (R x) (R y)) (a1 a2 : Vec3) : frameE3 (R a1) (R a2) =
+  [THEOREM] frameE2_rotation (line 56)
+    theorem frameE2_rotation (R : Vec3 →ₗ[ℝ] Vec3) (hRnorm : ∀ x : Vec3, ‖R x‖ = ‖x‖) (hRcross : ∀ x y : Vec3, R (cross3 x y) = cross3 (R x) (R y)) (a1 a2 : Vec3) : frameE2 (R a1) (R a2) =
+  [THEOREM] frame_rotation_equivariance (line 84)
+    theorem frame_rotation_equivariance (R : Vec3 →ₗ[ℝ] Vec3) (hRnorm : ∀ x : Vec3, ‖R x‖ = ‖x‖) (hRcross : ∀ x y : Vec3, R (cross3 x y) = cross3 (R x) (R y)) (a1 a2 : Vec3) : frameE1 (R a1) = R (frameE1 a1) ∧ frameE2 (R a1) (R a2) = R (frameE2 a1 a2) ∧
+
+FILE: AlignmentTheorem/Main.lean
+------------------------------------------------------------
+IMPORTS:
+  import AlignmentTheorem
+DECLARATIONS:
+  [DEF] main (line 3)
+    def main : IO Unit
+
+FILE: AlignmentTheorem/Matching.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.PointCloud
+DECLARATIONS:
+  [DEF] matchingResidual (line 12)
+    def matchingResidual {n : ℕ} (A B : PointCloud n) (π : Equiv.Perm (Fin n)) (R : Vec3 →ₗ[ℝ] Vec3) (t : Vec3)
+  [DEF] HasMatchingError (line 22)
+    def HasMatchingError {n : ℕ} (A B : PointCloud n) (π : Equiv.Perm (Fin n)) (R : Vec3 →ₗ[ℝ] Vec3) (t : Vec3)
+  [DEF] centeredMatchingResidual (line 33)
+    def centeredMatchingResidual {n : ℕ} (A B : PointCloud n) (π : Equiv.Perm (Fin n)) (R : Vec3 →ₗ[ℝ] Vec3)
+  [DEF] HasCenteredMatchingError (line 42)
+    def HasCenteredMatchingError {n : ℕ} (A B : PointCloud n) (π : Equiv.Perm (Fin n)) (R : Vec3 →ₗ[ℝ] Vec3)
+  [DEF] matchedAnchor1 (line 52)
+    def matchedAnchor1 {n : ℕ} (B : PointCloud n) (π : Equiv.Perm (Fin n))
+  [DEF] matchedAnchor2 (line 60)
+    def matchedAnchor2 {n : ℕ} (B : PointCloud n) (π : Equiv.Perm (Fin n))
+
+FILE: AlignmentTheorem/Normalization.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+DECLARATIONS:
+  [THEOREM] normalization_is_lipschitz (line 14)
+    theorem normalization_is_lipschitz {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (x y : E) (hx : x ≠ 0) (hy : y ≠ 0) : ‖(‖x‖⁻¹ : ℝ) • x - (‖y‖⁻¹ : ℝ) • y‖ ≤
+
+FILE: AlignmentTheorem/PointCloud.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.CrossProduct
+DECLARATIONS:
+  [ABBREV] PointCloud (line 13)
+    abbrev PointCloud (n : ℕ)
+  [DEF] cloudCentroid (line 16)
+    noncomputable def cloudCentroid {n : ℕ}
+  [DEF] centeredPoint (line 22)
+    def centeredPoint {n : ℕ} (P : PointCloud n) (c : Vec3)
+  [DEF] centeredCloud (line 30)
+    noncomputable def centeredCloud {n : ℕ}
+  [DEF] IsCentered (line 36)
+    def IsCentered {n : ℕ}
+  [DEF] HasRadiusBound (line 42)
+    def HasRadiusBound {n : ℕ} (P : PointCloud n)
+
+FILE: AlignmentTheorem/RotationBound.lean
+------------------------------------------------------------
+IMPORTS:
+  import Mathlib
+  import AlignmentTheorem.FramePerturbation
+DECLARATIONS:
+  [THEOREM] rotation_action_bound (line 24)
+    theorem rotation_action_bound (R S : Vec3 →ₗ[ℝ] Vec3) (x e1 e2 e3 f1 f2 f3 g1 g2 g3 : Vec3) (c1 c2 c3 : ℝ) (hx : x = c1 • e1 + c2 • e2 + c3 • e3) (hR1 : R e1 = f1) (hR2 : R e2 = f2) (hR3 : R e3 = f3) (hS1 : S e1 = g1) (hS2 : S e2 = g2) (hS3 : S e3 = g3) : ‖R x - S x‖ ≤ |c1| * ‖f1 - g1‖ + |c2| * ‖f2 - g2‖ +
+
+FILE: AlignmentTheorem.lean
+------------------------------------------------------------
+IMPORTS:
+  import AlignmentTheorem.Basic
+  No declarations found.
+
+FILE: Main.lean
+------------------------------------------------------------
+IMPORTS:
+  import AlignmentTheorem
+DECLARATIONS:
+  [DEF] main (line 3)
+    def main : IO Unit
+
+
+GLOBAL DECLARATION INDEX
+============================================================
+matrixLinearMap | def | AlignmentTheorem/CandidateRotation.lean:17
+candidateRotationMatrix | def | AlignmentTheorem/CandidateRotation.lean:30
+candidateRotation | def | AlignmentTheorem/CandidateRotation.lean:37
+frameMatrix_transpose_mulVec_column | theorem | AlignmentTheorem/CandidateRotation.lean:45
+frameMatrix_mulVec_standard | theorem | AlignmentTheorem/CandidateRotation.lean:65
+candidateRotation_frameVector | theorem | AlignmentTheorem/CandidateRotation.lean:82
+candidateRotation_e1 | theorem | AlignmentTheorem/CandidateRotation.lean:109
+candidateRotation_e2 | theorem | AlignmentTheorem/CandidateRotation.lean:126
+candidateRotation_e3 | theorem | AlignmentTheorem/CandidateRotation.lean:143
+candidateRotation_pointwise_bound | theorem | AlignmentTheorem/CandidateRotationBound.lean:19
+centering_error_bound | theorem | AlignmentTheorem/CenteringError.lean:13
+centered_matching_error | theorem | AlignmentTheorem/CenteringError.lean:64
+Vec3 | abbrev | AlignmentTheorem/CrossProduct.lean:10
+cross3 | def | AlignmentTheorem/CrossProduct.lean:13
+crossProduct_norm_le | theorem | AlignmentTheorem/CrossProduct.lean:18
+crossProduct_decomposition | theorem | AlignmentTheorem/CrossProduct.lean:27
+crossProduct_perturbation | theorem | AlignmentTheorem/CrossProduct.lean:39
+frameCoordinate_first_abs_le_norm | theorem | AlignmentTheorem/FrameCoordinateBounds.lean:14
+frameCoordinate_second_third_abs_sum_le | theorem | AlignmentTheorem/FrameCoordinateBounds.lean:23
+frameCoordinate_weighted_bound | theorem | AlignmentTheorem/FrameCoordinateBounds.lean:136
+frameCoordinate | def | AlignmentTheorem/FrameCoordinates.lean:12
+frameVector_norm | theorem | AlignmentTheorem/FrameCoordinates.lean:18
+frameCoordinate_abs_le_norm | theorem | AlignmentTheorem/FrameCoordinates.lean:32
+frameCoordinate_le_norm | theorem | AlignmentTheorem/FrameCoordinates.lean:49
+frameVector_orthonormal | theorem | AlignmentTheorem/FrameCoordinates.lean:59
+frameVector_span | theorem | AlignmentTheorem/FrameCoordinates.lean:72
+frameCoordinates_reconstruct | theorem | AlignmentTheorem/FrameCoordinates.lean:91
+frameE1_norm | theorem | AlignmentTheorem/FrameGeometry.lean:14
+frameE3_norm | theorem | AlignmentTheorem/FrameGeometry.lean:22
+frameE2_norm_le_one | theorem | AlignmentTheorem/FrameGeometry.lean:29
+cross3_inner_left | theorem | AlignmentTheorem/FrameGeometry.lean:47
+cross3_inner_right | theorem | AlignmentTheorem/FrameGeometry.lean:54
+frameE2_norm | theorem | AlignmentTheorem/FrameGeometry.lean:61
+frameE1_frameE3_nonzero | theorem | AlignmentTheorem/FrameGeometry.lean:90
+frameE1_frameE3_orthogonal | theorem | AlignmentTheorem/FrameGeometry.lean:106
+frameE1_frameE2_orthogonal | theorem | AlignmentTheorem/FrameGeometry.lean:116
+frameE2_frameE3_orthogonal | theorem | AlignmentTheorem/FrameGeometry.lean:125
+frameE3_cross_frameE1 | theorem | AlignmentTheorem/FrameGeometry.lean:134
+cross3_triple_product | theorem | AlignmentTheorem/FrameGeometry.lean:142
+frameE1_cross_frameE2 | theorem | AlignmentTheorem/FrameGeometry.lean:160
+frameVector | def | AlignmentTheorem/FrameMatrix.lean:12
+frameMatrix | def | AlignmentTheorem/FrameMatrix.lean:26
+frameVector_inner | theorem | AlignmentTheorem/FrameMatrix.lean:33
+frameMatrix_orthonormal | theorem | AlignmentTheorem/FrameMatrix.lean:71
+frameMatrix_transpose_mul_self | theorem | AlignmentTheorem/FrameMatrix.lean:87
+frameMatrix_transpose_left_inverse | theorem | AlignmentTheorem/FrameMatrix.lean:98
+frameMatrix_left_inverse | theorem | AlignmentTheorem/FrameMatrixInverse.lean:13
+frameMatrix_coordinate_recovery | theorem | AlignmentTheorem/FrameMatrixInverse.lean:22
+anchors_nonzero_of_cross_ne_zero | theorem | AlignmentTheorem/FrameNondegeneracy.lean:19
+anchor_cross_norm_le_rho_sq | theorem | AlignmentTheorem/FrameNondegeneracy.lean:32
+eta_le_rho_div_four | theorem | AlignmentTheorem/FrameNondegeneracy.lean:47
+eta_lt_anchor_norm | theorem | AlignmentTheorem/FrameNondegeneracy.lean:66
+perturbed_anchor_nonzero | theorem | AlignmentTheorem/FrameNondegeneracy.lean:93
+perturbed_cross_nonzero | theorem | AlignmentTheorem/FrameNondegeneracy.lean:114
+perturbed_frame_well_defined | theorem | AlignmentTheorem/FrameNondegeneracy.lean:155
+normalize3 | def | AlignmentTheorem/FramePerturbation.lean:14
+frameE1 | def | AlignmentTheorem/FramePerturbation.lean:18
+frameE3 | def | AlignmentTheorem/FramePerturbation.lean:22
+frameE2 | def | AlignmentTheorem/FramePerturbation.lean:26
+normalize3_norm | theorem | AlignmentTheorem/FramePerturbation.lean:30
+frameE1_perturbation | theorem | AlignmentTheorem/FramePerturbation.lean:39
+anchor_cross_perturbation | theorem | AlignmentTheorem/FramePerturbation.lean:50
+frameE3_perturbation | theorem | AlignmentTheorem/FramePerturbation.lean:59
+frameE2_perturbation | theorem | AlignmentTheorem/FramePerturbation.lean:73
+perturbed_anchor_norm_bound | theorem | AlignmentTheorem/FramePerturbationBounds.lean:15
+anchor_cross_perturbation_rho | theorem | AlignmentTheorem/FramePerturbationBounds.lean:34
+anchor_cross_perturbation_bound | theorem | AlignmentTheorem/FramePerturbationBounds.lean:77
+frameE1_perturbation_bound | theorem | AlignmentTheorem/FramePerturbationBounds.lean:108
+frameE3_perturbation_bound | theorem | AlignmentTheorem/FramePerturbationBounds.lean:132
+frameE2_perturbation_bound | theorem | AlignmentTheorem/FramePerturbationBounds.lean:170
+normalize3_linear_map | theorem | AlignmentTheorem/FrameRotation.lean:17
+frameE1_rotation | theorem | AlignmentTheorem/FrameRotation.lean:27
+frameE3_rotation | theorem | AlignmentTheorem/FrameRotation.lean:37
+frameE2_rotation | theorem | AlignmentTheorem/FrameRotation.lean:56
+frame_rotation_equivariance | theorem | AlignmentTheorem/FrameRotation.lean:84
+main | def | AlignmentTheorem/Main.lean:3
+matchingResidual | def | AlignmentTheorem/Matching.lean:12
+HasMatchingError | def | AlignmentTheorem/Matching.lean:22
+centeredMatchingResidual | def | AlignmentTheorem/Matching.lean:33
+HasCenteredMatchingError | def | AlignmentTheorem/Matching.lean:42
+matchedAnchor1 | def | AlignmentTheorem/Matching.lean:52
+matchedAnchor2 | def | AlignmentTheorem/Matching.lean:60
+normalization_is_lipschitz | theorem | AlignmentTheorem/Normalization.lean:14
+PointCloud | abbrev | AlignmentTheorem/PointCloud.lean:13
+cloudCentroid | def | AlignmentTheorem/PointCloud.lean:16
+centeredPoint | def | AlignmentTheorem/PointCloud.lean:22
+centeredCloud | def | AlignmentTheorem/PointCloud.lean:30
+IsCentered | def | AlignmentTheorem/PointCloud.lean:36
+HasRadiusBound | def | AlignmentTheorem/PointCloud.lean:42
+rotation_action_bound | theorem | AlignmentTheorem/RotationBound.lean:24
+main | def | Main.lean:3
+
+SUMMARY
+============================================================
+Total declarations: 91
+abbrev: 2
+def: 24
+theorem: 65
