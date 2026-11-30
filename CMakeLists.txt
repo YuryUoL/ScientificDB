@@ -98,6 +98,7 @@ target_link_libraries(ScientificDB PRIVATE
     OpenMP::OpenMP_CXX
     TBB::tbb
 )
+target_compile_definitions(ScientificDB PRIVATE BIGCLOUD_USE_TBB)
 
 # Configure CUDA/GPU if enabled
 if(ENABLE_GPU)

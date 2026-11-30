@@ -7,6 +7,7 @@
 #include "Visualization/Matchingvisualizer.h"
 #include "Duplicatechecker.h"
 #include "Aligners/ProjectionBasedInvariantDistance.h"
+#include "Aligners/BigCloudAlignmentEvaluator.h"
 
 class MolecularOperations
 {
@@ -34,6 +35,7 @@ public:
 
     // Alignment & Match Management
     bool printPairAlignmentWithStats(size_t idxA, size_t idxB, AlignmentOptions opt = AlignmentOptions());
+    bool printBigPairAlignmentWithStats(size_t idxA, size_t idxB, BigAlignmentOptions opt = BigAlignmentOptions());
     AlignmentResult computePairAlignmentWithStats(size_t idxA, size_t idxB, AlignmentOptions opt = AlignmentOptions());
     bool printMatchInfo(size_t a, size_t b) const;
     bool setMatchVisible(size_t a, size_t b, bool v);

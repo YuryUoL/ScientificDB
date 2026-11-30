@@ -10,6 +10,7 @@
 #include <iomanip>
 #include "CPU/Aligners/ProjectionBasedInvariantDistance.h"
 #include <omp.h>
+#include "CPU/Experiments/ScientificExperiments.h"
 
 namespace Commands
 {
@@ -83,131 +84,194 @@ namespace Commands
         ui.registerAlias("knn_chain", "chain");
 
         // pair_dist
-           // pair_dist
-    ui.registerCommand(
-        "pair_dist", "<index1> <index2> [metric: srv/sdv/pdd/aligner/FullProjectionDistance] [key=val ...]",
-        "Computes exact distance metric or full rigid alignment.",
-        [molOps](std::istringstream &iss)
-        {
-            size_t idx1, idx2;
-            std::string metric = "pdd";
-            if (iss >> idx1 >> idx2)
+        // pair_dist
+        ui.registerCommand(
+            "pair_dist", "<index1> <index2> [metric: srv/sdv/pdd/aligner/FullProjectionDistance] [key=val ...]",
+            "Computes exact distance metric or full rigid alignment.",
+            [molOps](std::istringstream &iss)
             {
-                if (!(iss >> metric))
-                    metric = "pdd";
-                if (metric == "aligner")
+                size_t idx1, idx2;
+                std::string metric = "pdd";
+                if (iss >> idx1 >> idx2)
                 {
-                    AlignmentOptions opt;
-                    std::string token;
-                    while (iss >> token)
+                    if (!(iss >> metric))
+                        metric = "pdd";
+                    if (metric == "aligner")
                     {
-                        size_t eq = token.find('=');
-                        if (eq != std::string::npos)
-                            opt.set(token.substr(0, eq), token.substr(eq + 1));
+                        AlignmentOptions opt;
+                        std::string token;
+                        while (iss >> token)
+                        {
+                            size_t eq = token.find('=');
+                            if (eq != std::string::npos)
+                                opt.set(token.substr(0, eq), token.substr(eq + 1));
+                        }
+                        molOps->printPairAlignmentWithStats(idx1, idx2, opt);
                     }
-                    molOps->printPairAlignmentWithStats(idx1, idx2, opt);
-                }
-                else if (metric == "FullProjectionDistance")
-                {
-                    PbiOptions opt; // defaults: eps=0.01 (relative), normalize=1, reflect=0, same=0
-                    auto toBool = [](const std::string &v)
+                    else if (metric == "FullProjectionDistance")
                     {
-                        return v == "1" || v == "true" || v == "on" || v == "yes";
-                    };
-                    auto parseEps = [&opt](const std::string &s)
-                    {
-                        try
+                        PbiOptions opt; // defaults: eps=0.01 (relative), normalize=1, reflect=0, same=0
+                        auto toBool = [](const std::string &v)
                         {
-                            opt.epsilon = std::stof(s);
-                        }
-                        catch (...)
+                            return v == "1" || v == "true" || v == "on" || v == "yes";
+                        };
+                        auto parseEps = [&opt](const std::string &s)
                         {
-                            std::cout << "[FullProjectionDistance] Invalid epsilon '" << s << "', keeping "
-                                      << opt.epsilon << ".\n";
-                        }
-                    };
+                            try
+                            {
+                                opt.epsilon = std::stof(s);
+                            }
+                            catch (...)
+                            {
+                                std::cout << "[FullProjectionDistance] Invalid epsilon '" << s << "', keeping "
+                                          << opt.epsilon << ".\n";
+                            }
+                        };
 
-                    std::string token;
-                    while (iss >> token)
-                    {
-                        size_t eq = token.find('=');
-                        if (eq != std::string::npos)
+                        std::string token;
+                        while (iss >> token)
                         {
-                            std::string key = token.substr(0, eq);
-                            std::string val = token.substr(eq + 1);
-                            if (key == "eps" || key == "epsilon" || key == "threshold")
+                            size_t eq = token.find('=');
+                            if (eq != std::string::npos)
                             {
-                                parseEps(val);
-                            }
-                            else if (key == "same" || key == "same_anchor2")
-                            {
-                                opt.allowSameAnchorSecond = toBool(val);
-                            }
-                            else if (key == "norm" || key == "normalize")
-                            {
-                                opt.normalize = toBool(val);
-                            }
-                            else if (key == "reflect" || key == "reflection" || key == "mirror")
-                            {
-                                opt.allowReflection = toBool(val);
-                            }
-                            else if (key == "early" || key == "early_exit")
-                            {
-                                std::cout << "[FullProjectionDistance] '" << key
-                                          << "' was removed: the outer matching is always computed.\n";
+                                std::string key = token.substr(0, eq);
+                                std::string val = token.substr(eq + 1);
+                                if (key == "eps" || key == "epsilon" || key == "threshold")
+                                {
+                                    parseEps(val);
+                                }
+                                else if (key == "same" || key == "same_anchor2")
+                                {
+                                    opt.allowSameAnchorSecond = toBool(val);
+                                }
+                                else if (key == "norm" || key == "normalize")
+                                {
+                                    opt.normalize = toBool(val);
+                                }
+                                else if (key == "reflect" || key == "reflection" || key == "mirror")
+                                {
+                                    opt.allowReflection = toBool(val);
+                                }
+                                else if (key == "early" || key == "early_exit")
+                                {
+                                    std::cout << "[FullProjectionDistance] '" << key
+                                              << "' was removed: the outer matching is always computed.\n";
+                                }
+                                else
+                                {
+                                    std::cout << "[FullProjectionDistance] Unknown key '" << key << "', ignored.\n";
+                                }
                             }
                             else
                             {
-                                std::cout << "[FullProjectionDistance] Unknown key '" << key << "', ignored.\n";
+                                parseEps(token);
                             }
                         }
-                        else
+
+                        molOps->printFullProjectionDistance(idx1, idx2, opt);
+                    }
+                    else
+                    {
+                        auto tStart = std::chrono::high_resolution_clock::now();
+                        float dist = molOps->computePairMetric(idx1, idx2, metric);
+                        auto tEnd = std::chrono::high_resolution_clock::now();
+                        double elapsedMs = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
+                        if (dist >= 0.0f)
                         {
-                            parseEps(token);
+                            std::cout << "\n=======================================================\n"
+                                      << "  PAIRWISE METRIC COMPUTATION (" << metric << ")\n"
+                                      << "=======================================================\n"
+                                      << "  Computed Distance: " << std::fixed << std::setprecision(6) << dist << "\n"
+                                      << "  Time Elapsed     : " << std::fixed << std::setprecision(3) << elapsedMs << " ms\n"
+                                      << "=======================================================\n\n";
                         }
                     }
-
-                    molOps->printFullProjectionDistance(idx1, idx2, opt);
                 }
                 else
                 {
-                    auto tStart = std::chrono::high_resolution_clock::now();
-                    float dist = molOps->computePairMetric(idx1, idx2, metric);
-                    auto tEnd = std::chrono::high_resolution_clock::now();
-                    double elapsedMs = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
-                    if (dist >= 0.0f)
-                    {
-                        std::cout << "\n=======================================================\n"
-                                  << "  PAIRWISE METRIC COMPUTATION (" << metric << ")\n"
-                                  << "=======================================================\n"
-                                  << "  Computed Distance: " << std::fixed << std::setprecision(6) << dist << "\n"
-                                  << "  Time Elapsed     : " << std::fixed << std::setprecision(3) << elapsedMs << " ms\n"
-                                  << "=======================================================\n\n";
-                    }
+                    std::cout << "Usage: pair_dist <index1> <index2> [metric] [key=val ...]\n";
                 }
-            }
-            else
-            {
-                std::cout << "Usage: pair_dist <index1> <index2> [metric] [key=val ...]\n";
-            }
-        },
-        "  Parameters for aligner:\n"
-        "    refine=<int>   : Kabsch refinement rounds (default: 0)\n"
-        "    symbol=<0/1>   : Restrict alignment and matching to same-symbol atoms (default: 0)\n"
-        "    accept=<float> : Accept/stop threshold distance (default: 0.0)\n"
-        "    max=<int>      : Max candidate pairs to evaluate, 0 = all (default: 0)\n"
-        "    exact=<0/1>    : 1 = find optimal minimum; 0 = return any / early-exit (default: 1)\n\n"
-        "  Parameters for FullProjectionDistance (outer matching is always computed):\n"
-        "    eps=<float>    : Strict < epsilon threshold (default: 0.01; also accepts bare float or epsilon=)\n"
-        "                     Relative (dimensionless) when norm=1, absolute units when norm=0\n"
-        "    norm=<0/1>     : 1 = normalized point-based representation NPR, divide by R^2 / R^3 (default: 1)\n"
-        "    reflect=<0/1>  : 0 = chirality-sensitive, proper rotations only; 1 = also accept mirrored B (default: 0)\n"
-        "    same=<0/1>     : 1 = allow a2==a1 and b2==b1; 0 = require distinct second anchor (default: 0)\n\n"
-        "  Example:\n"
-        "    pair_dist 4210 4214 aligner refine=4 symbol=1 exact=1\n"
-        "    pair_dist 4210 4214 FullProjectionDistance eps=0.01 norm=1 reflect=0 same=0");
+            },
+            "  Parameters for aligner:\n"
+            "    refine=<int>   : Kabsch refinement rounds (default: 0)\n"
+            "    symbol=<0/1>   : Restrict alignment and matching to same-symbol atoms (default: 0)\n"
+            "    accept=<float> : Accept/stop threshold distance (default: 0.0)\n"
+            "    max=<int>      : Max candidate pairs to evaluate, 0 = all (default: 0)\n"
+            "    exact=<0/1>    : 1 = find optimal minimum; 0 = return any / early-exit (default: 1)\n\n"
+            "  Parameters for FullProjectionDistance (outer matching is always computed):\n"
+            "    eps=<float>    : Strict < epsilon threshold (default: 0.01; also accepts bare float or epsilon=)\n"
+            "                     Relative (dimensionless) when norm=1, absolute units when norm=0\n"
+            "    norm=<0/1>     : 1 = normalized point-based representation NPR, divide by R^2 / R^3 (default: 1)\n"
+            "    reflect=<0/1>  : 0 = chirality-sensitive, proper rotations only; 1 = also accept mirrored B (default: 0)\n"
+            "    same=<0/1>     : 1 = allow a2==a1 and b2==b1; 0 = require distinct second anchor (default: 0)\n\n"
+            "  Example:\n"
+            "    pair_dist 4210 4214 aligner refine=4 symbol=1 exact=1\n"
+            "    pair_dist 4210 4214 FullProjectionDistance eps=0.01 norm=1 reflect=0 same=0");
         ui.registerAlias("pairDist", "pair_dist");
         ui.registerAlias("dist_pair", "pair_dist");
+
+        // BigAlignerDist
+        // BigAlignerDist
+        ui.registerCommand(
+            "BigAlignerDist", "<index1> <index2> [key=val ...]",
+            "Computes large-cloud rigid bottleneck alignment using BigCloudAlignmentEvaluator.",
+            [molOps](std::istringstream &iss)
+            {
+                size_t idx1, idx2;
+                if (iss >> idx1 >> idx2)
+                {
+                    BigAlignmentOptions opt;
+                    std::string token;
+                    while (iss >> token)
+                    {
+                        const size_t eq = token.find('=');
+                        if (eq != std::string::npos)
+                        {
+                            const std::string key = token.substr(0, eq);
+                            const std::string val = token.substr(eq + 1);
+                            if (key == "max")
+                            {
+                                try
+                                {
+                                    opt.maxCandidates = static_cast<size_t>(std::stoul(val));
+                                }
+                                catch (...)
+                                {
+                                }
+                            }
+                            else if (!opt.set(key, val))
+                            {
+                                std::cout << "[BigAlignerDist] Unknown option '" << key << "', ignored.\n";
+                            }
+                        }
+                    }
+                    molOps->printBigPairAlignmentWithStats(idx1, idx2, opt);
+                }
+                else
+                {
+                    std::cout << "Usage: BigAlignerDist <index1> <index2> [key=val ...]\n";
+                }
+            },
+            "  Inherited aligner parameters (AlignmentOptions):\n"
+            "    refine=<int>   : Kabsch refinement rounds (default: 5 in BigAlignmentOptions)\n"
+            "    symbol=<0/1>   : Restrict alignment and matching to same-symbol atoms (default: 0)\n"
+            "    accept=<float> : Accept/stop threshold distance (default: 0.0)\n"
+            "    max=<int>      : Overrides candidate anchor pairs cap if > 0 (default: 0)\n"
+            "    exact=<0/1>    : 1 = find optimal minimum; 0 = return first feasible / early-exit (default: 1)\n\n"
+            "  BigCloudAlignmentEvaluator parameters (BigAlignmentOptions):\n"
+            "    window=<float> : Anchor norm-shell window; 0 = auto-widening, >0 = fixed (default: 0.0)\n"
+            "    slack=<float>  : Initial window multiplier (slack * w)^2 before incumbent exists (default: 4.0)\n"
+            "    pairs=<int>    : Max candidate anchor pairs kept per window (default: 20000)\n"
+            "    probe=<int>    : Number of farthest points used for cheap probe reject (default: 128)\n"
+            "    edges=<int>    : Max edges per point in grid graph before skipping (default: 40)\n\n"
+            "  Optional TBB parallelism (requires -DBIGCLOUD_USE_TBB and TBB linked):\n"
+            "    threads=<int>  : 1 = serial (default), 0 = all cores, N>1 = N worker threads\n"
+            "    batch=<int>    : Candidates evaluated per parallel batch when threads > 1 (default: 16)\n"
+            "    parmin=<int>   : Min point count for inner per-solve parallelism (default: 50000)\n\n"
+            "  Example:\n"
+            "    BigAlignerDist 0 1 refine=5 symbol=1 window=0 pairs=20000 probe=128 edges=40 threads=8 batch=16");
+        ui.registerAlias("big_aligner_dist", "BigAlignerDist");
+        ui.registerAlias("bigAlignerDist", "BigAlignerDist");
 
         // dup_check
         ui.registerCommand(
@@ -913,6 +977,235 @@ namespace Commands
         ui.registerAlias("express", "atomic_express");
         ui.registerAlias("countPairs", "atomic_express");
         ui.registerAlias("atomicExpress", "atomic_express");
+
+        // run_experiments
+      // run_experiments
+        ui.registerCommand(
+            "run_experiments", "[output_dir] [phase] [key=val ...]",
+            "Runs reproducible benchmark suite comparing pair_dist and BigAlignerDist and writes CSV reports.",
+            [&xyzStore](std::istringstream &iss)
+            {
+                ExperimentConfig cfg;
+
+                auto parseSizeList = [](const std::string &s, std::vector<size_t> &out)
+                {
+                    std::vector<size_t> parsed;
+                    std::stringstream ss(s);
+                    std::string item;
+                    while (std::getline(ss, item, ','))
+                    {
+                        if (item.empty())
+                            continue;
+                        double mult = 1.0;
+                        if (item.back() == 'k' || item.back() == 'K')
+                        {
+                            mult = 1000.0;
+                            item.pop_back();
+                        }
+                        else if (item.back() == 'm' || item.back() == 'M')
+                        {
+                            mult = 1000000.0;
+                            item.pop_back();
+                        }
+                        try
+                        {
+                            parsed.push_back(static_cast<size_t>(std::stod(item) * mult));
+                        }
+                        catch (...)
+                        {
+                            std::cout << "[run_experiments] Warning: invalid size entry '" << item << "' ignored.\n";
+                        }
+                    }
+                    if (!parsed.empty())
+                        out = std::move(parsed);
+                };
+
+                auto parseDoubleList = [](const std::string &s, std::vector<double> &out)
+                {
+                    std::vector<double> parsed;
+                    std::stringstream ss(s);
+                    std::string item;
+                    while (std::getline(ss, item, ','))
+                    {
+                        if (item.empty())
+                            continue;
+                        try
+                        {
+                            parsed.push_back(std::stod(item));
+                        }
+                        catch (...)
+                        {
+                            std::cout << "[run_experiments] Warning: invalid number '" << item << "' ignored.\n";
+                        }
+                    }
+                    if (!parsed.empty())
+                        out = std::move(parsed);
+                };
+
+                auto parseStrList = [](const std::string &s, std::vector<std::string> &out)
+                {
+                    std::vector<std::string> parsed;
+                    std::stringstream ss(s);
+                    std::string item;
+                    while (std::getline(ss, item, ','))
+                    {
+                        if (!item.empty())
+                            parsed.push_back(item);
+                    }
+                    if (!parsed.empty())
+                        out = std::move(parsed);
+                };
+
+                auto asBool = [](const std::string &v)
+                {
+                    return v == "1" || v == "true" || v == "on" || v == "yes" ||
+                           v == "TRUE" || v == "True" || v == "ON";
+                };
+
+                std::string token;
+                while (iss >> token)
+                {
+                    const size_t eq = token.find('=');
+                    
+                    // Handle positional tokens (no '=' in token)
+                    if (eq == std::string::npos)
+                    {
+                        if (token == "small" || token == "large" || token == "ablations" || token == "all")
+                        {
+                            cfg.phase = token;
+                        }
+                        else if (token.front() == '/' || token.front() == '.' || 
+                                 token.find('/') != std::string::npos || token.find('\\') != std::string::npos)
+                        {
+                            cfg.outputDir = token;
+                        }
+                        else
+                        {
+                            std::cout << "[run_experiments] Unrecognized positional token '" << token << "', ignored.\n";
+                        }
+                        continue;
+                    }
+
+                    const std::string key = token.substr(0, eq);
+                    const std::string val = token.substr(eq + 1);
+
+                    try
+                    {
+                        if (key == "out" || key == "dir" || key == "outdir" || key == "output" || key == "path")
+                            cfg.outputDir = val;
+                        else if (key == "phase")
+                            cfg.phase = val;
+                        else if (key == "seed")
+                            cfg.seed = std::stoull(val);
+                        else if (key == "small_sizes")
+                            parseSizeList(val, cfg.smallSizes);
+                        else if (key == "small_pairs" || key == "pairs")
+                            cfg.smallPairsPerSize = std::stoul(val);
+                        else if (key == "large_sizes")
+                            parseSizeList(val, cfg.largeSizes);
+                        else if (key == "large_max_reps" || key == "reps" || key == "max_reps")
+                            cfg.largeMaxReps = std::stoul(val);
+                        else if (key == "large_min_reps" || key == "min_reps")
+                            cfg.largeMinReps = std::stoul(val);
+                        else if (key == "dists" || key == "distributions" || key == "dist")
+                            parseStrList(val, cfg.distributions);
+                        else if (key == "noise" || key == "noise_levels")
+                            parseDoubleList(val, cfg.noiseLevels);
+                        else if (key == "scales" || key == "coord_scales" || key == "scale")
+                            parseDoubleList(val, cfg.coordinateScales);
+                        else if (key == "warmup")
+                            cfg.warmupRuns = std::stoul(val);
+                        else if (key == "timeout")
+                            cfg.timeoutSec = std::stod(val);
+                        else if (key == "flush")
+                            cfg.flushEveryRows = std::stoul(val);
+                        else if (key == "pair_large")
+                            cfg.runPairDistOnLarge = asBool(val);
+                        else if (key == "store_entries")
+                            cfg.storeInDataset = asBool(val);
+                        else if (key == "metric")
+                            cfg.noiseMetric = SyntheticMoleculeGenerator::parseNoiseMetric(val);
+                        else if (key == "threads")
+                            cfg.bigOpt.threads = std::stoi(val);
+                        else if (key == "batch")
+                            cfg.bigOpt.parallelBatch = std::stoul(val);
+                        else if (key == "parmin")
+                            cfg.bigOpt.parallelMinPoints = std::stoul(val);
+                        else if (key == "refine")
+                        {
+                            int r = std::stoi(val);
+                            cfg.pairOpt.refineIterations = r;
+                            cfg.bigOpt.refineIterations = r;
+                        }
+                        else if (key == "symbol")
+                        {
+                            bool s = asBool(val);
+                            cfg.pairOpt.requireSameSymbol = s;
+                            cfg.bigOpt.requireSameSymbol = s;
+                        }
+                        else if (key == "exact")
+                        {
+                            bool e = asBool(val);
+                            cfg.pairOpt.exact = e;
+                            cfg.bigOpt.exact = e;
+                        }
+                        else if (!cfg.bigOpt.set(key, val) && !cfg.pairOpt.set(key, val))
+                        {
+                            std::cout << "[run_experiments] Unknown option '" << key << "', ignored.\n";
+                        }
+                    }
+                    catch (const std::exception &ex)
+                    {
+                        std::cout << "[run_experiments] Error parsing '" << key << "=" << val << "': " << ex.what() << "\n";
+                    }
+                    catch (...)
+                    {
+                        std::cout << "[run_experiments] Invalid value for '" << key << "': " << val << "\n";
+                    }
+                }
+
+                ScientificExperiments runner(xyzStore);
+                runner.run(cfg);
+            },
+            "  Execution Controls:\n"
+            "    [dir_path]         : Output directory for CSV reports (positional or out=<dir>)\n"
+            "    [phase]            : all | small | large | ablations (positional or phase=<mode>)\n"
+            "                         - small: compares pair_dist vs BigAlignerDist on small N\n"
+            "                         - large: BigCloudAlignmentEvaluator benchmark on large clouds\n"
+            "    out=<dir>          : Output directory (alias: dir=, outdir=, default: ./benchmark_results)\n"
+            "    seed=<uint64>      : Master RNG seed (default: 20261130)\n"
+            "    timeout=<sec>      : Per-algorithm timeout in seconds (default: 30.0)\n"
+            "    flush=<int>        : Flush CSV file every N recorded rows (default: 25)\n"
+            "    warmup=<int>       : Untimed warm-up solves (default: 2; auto-skipped for N>=5000)\n\n"
+            "  Cloud Size & Repetition Controls:\n"
+            "    small_sizes=<list> : Comma-separated sizes (default: 4,8,12,16,24,32,48,64)\n"
+            "    small_pairs=<int>  : Number of pairs generated per small size (default: 1000)\n"
+            "    large_sizes=<list> : Comma-separated sizes, supports k/m suffixes (default: 100..1m)\n"
+            "    large_max_reps=<n> : Max repetitions for large clouds (alias: reps=<n>, default: 100)\n"
+            "    large_min_reps=<n> : Min repetitions on largest clouds (alias: min_reps=<n>, default: 3)\n"
+            "    pair_large=<0/1>   : Also run pair_dist on large clouds (default: 1)\n\n"
+            "  Synthetic Perturbations & Geometry:\n"
+            "    dists=<list>       : uniform_cube,uniform_sphere,gaussian,multi_cluster,nearly_planar,nearly_collinear,general\n"
+            "    noise=<list>       : Relative noise levels scaled by diameter (default: 0,0.0001,0.001,0.01,0.05,0.1)\n"
+            "    scales=<list>      : Coordinate scale factors (default: 1.0)\n"
+            "    metric=<L2/Linf>   : Noise perturbation norm (default: L2)\n\n"
+            "  BigAligner Performance Options:\n"
+            "    threads=<int>      : TBB thread count: 1 = serial, 0 = all CPU cores (default: 1)\n"
+            "    batch=<int>        : Candidates per parallel batch (default: 16)\n"
+            "    parmin=<int>       : Min points required for per-solve parallelism (default: 50000)\n"
+            "    refine=<int>       : Kabsch refinement iterations (default: 5)\n"
+            "    symbol=<0/1>       : Require matching identical element symbols (default: 0)\n"
+            "    exact=<0/1>        : 1 = exact minimum bottleneck, 0 = early-exit (default: 1)\n\n"
+            "  Examples:\n"
+            "    run_experiments /path/to/results phase=large threads=30\n"
+            "    run_experiments large /path/to/results reps=10 threads=0\n"
+            "    run_experiments phase=large large_sizes=1k,5k,10k,50k,100k reps=5 threads=0\n"
+            "    run_experiments small pairs=500 out=./bench_small\n"
+            "    run_experiments phase=ablations scales=0.01,1.0,100.0 out=./bench_abl");
+
+        ui.registerAlias("benchmarks", "run_experiments");
+        ui.registerAlias("experiments", "run_experiments");
+        ui.registerAlias("run_benchmarks", "run_experiments");
     }
 
 } // namespace Commands

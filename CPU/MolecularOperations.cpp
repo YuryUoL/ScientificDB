@@ -579,6 +579,88 @@ bool MolecularOperations::printFullProjectionDistance(size_t idxA, size_t idxB, 
     return true;
 }
 
+bool MolecularOperations::printBigPairAlignmentWithStats(size_t idxA, size_t idxB, BigAlignmentOptions opt)
+{
+    const auto &entries = m_store.molecules();
+    if (idxA >= entries.size() || idxB >= entries.size())
+    {
+        std::cout << "[XyzStore] Error: Index out of range.\n";
+        return false;
+    }
+
+    const auto &molA = entries[idxA];
+    const auto &molB = entries[idxB];
+
+    if (molA.numAtoms != molB.numAtoms || molA.numAtoms < 2)
+    {
+        std::cout << "[XyzStore] Error: Molecules must have an equal number of atoms (>= 2) for BigAlignerDist.\n";
+        return false;
+    }
+
+    std::vector<BigCloudAlignmentEvaluator::Point3F> cloudA(molA.numAtoms);
+    std::vector<BigCloudAlignmentEvaluator::Point3F> cloudB(molB.numAtoms);
+    std::vector<std::string> symbolsA, symbolsB;
+
+    for (size_t i = 0; i < molA.numAtoms; ++i)
+    {
+        cloudA[i] = {static_cast<float>(molA.atoms[i].x), static_cast<float>(molA.atoms[i].y), static_cast<float>(molA.atoms[i].z)};
+        cloudB[i] = {static_cast<float>(molB.atoms[i].x), static_cast<float>(molB.atoms[i].y), static_cast<float>(molB.atoms[i].z)};
+    }
+
+    if (opt.requireSameSymbol)
+    {
+        symbolsA.resize(molA.numAtoms);
+        symbolsB.resize(molB.numAtoms);
+        for (size_t i = 0; i < molA.numAtoms; ++i)
+        {
+            symbolsA[i] = molA.atoms[i].symbol;
+            symbolsB[i] = molB.atoms[i].symbol;
+        }
+        opt.symbolsA = &symbolsA;
+        opt.symbolsB = &symbolsB;
+    }
+
+    auto tStart = std::chrono::high_resolution_clock::now();
+    BigAlignmentResult res = BigCloudAlignmentEvaluator::alignAndEvaluate(cloudA, cloudB, opt);
+    auto tEnd = std::chrono::high_resolution_clock::now();
+    double elapsedMs = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
+
+    if (!res.success)
+    {
+        std::cout << "[BigCloudAlignment] Alignment failed or no valid match found within constraints.\n";
+        return false;
+    }
+
+    MatchingViz::store(molA.id, molB.id, molA.filename, molB.filename, res);
+
+    std::cout << "\n=======================================================\n";
+    std::cout << "  LARGE-CLOUD RIGID ALIGNMENT & MATCHING (BigAlignerDist)\n";
+    std::cout << "=======================================================\n";
+    std::cout << "  Molecule A Index : " << idxA << " (" << molA.filename << ")\n";
+    std::cout << "  Molecule B Index : " << idxB << " (" << molB.filename << ")\n";
+    std::cout << "  Atoms (N)        : " << molA.numAtoms << "\n";
+    std::cout << "  Bottleneck Dist  : " << std::fixed << std::setprecision(6) << res.bestBottleneck << "\n";
+    std::cout << "  Time Elapsed     : " << std::fixed << std::setprecision(3) << elapsedMs << " ms\n";
+    std::cout << "  Matching Pairs   : " << res.matching.size() << " atoms matched\n";
+    std::cout << "  Final Window (w) : " << std::fixed << std::setprecision(6) << res.finalWindow << "\n";
+    std::cout << "  Refine Iters     : " << res.refineIterationsUsed << "\n";
+    std::cout << "  Candidates Gen.  : " << res.candidatesGenerated << "\n";
+    std::cout << "  Probe Rejects    : " << res.probeRejects << "\n";
+    std::cout << "  Full Solves      : " << res.fullSolves << "\n";
+    std::cout << "  Edge Cap Hits    : " << res.edgeCapHits << "\n";
+    std::cout << "  Threads Used     : " << res.threadsUsed << "\n";
+    std::cout << "-------------------------------------------------------\n";
+    // std::cout << "  Atom Mapping     : [";
+    // for (size_t i = 0; i < res.matching.size(); ++i)
+    // {
+    //     std::cout << res.matching[i] << (i + 1 < res.matching.size() ? ", " : "");
+    // }
+    // std::cout << "]\n";
+    // std::cout << "=======================================================\n";
+    // std::cout << "  [Matching] Stored. Use 'show_match " << idxA << " " << idxB << "' to display it.\n\n";
+    return true;
+}
+
 void MolecularOperations::setGraphVisible(bool visible) const
 {
     MolecularGraphViz::setGraphVisible(visible);

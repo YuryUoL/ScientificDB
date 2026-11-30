@@ -2,6 +2,7 @@
 
 #include <vector>
 #include <string>
+#include <sstream>
 #include <random>
 #include <cmath>
 #include <iostream>
@@ -12,6 +13,59 @@
 
 class SyntheticMoleculeGenerator {
 public:
+    enum class NoiseMetric {
+        L2,
+        LINF
+    };
+
+    static NoiseMetric parseNoiseMetric(const std::string& s, NoiseMetric fallback = NoiseMetric::L2) {
+        std::string lower = s;
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) {
+            return static_cast<char>(std::tolower(ch));
+        });
+        if (lower == "l2" || lower == "euclidean" || lower == "euclid") return NoiseMetric::L2;
+        if (lower == "linf" || lower == "l_inf" || lower == "chebyshev" || lower == "box") return NoiseMetric::LINF;
+        return fallback;
+    }
+
+    static const char* noiseMetricName(NoiseMetric m) {
+        switch (m) {
+            case NoiseMetric::L2:   return "L2";
+            case NoiseMetric::LINF: return "Linf";
+            default:              return "L2";
+        }
+    }
+
+    template <typename RNG, typename RealDist, typename NormDist>
+    static void applyNoise3D(float &x, float &y, float &z, float amplitude, NoiseMetric metric,
+                             RNG &gen, RealDist &u01, NormDist &norm01) {
+        if (amplitude <= 0.0f) return;
+
+        if (metric == NoiseMetric::LINF) {
+            x += amplitude * (2.0f * u01(gen) - 1.0f);
+            y += amplitude * (2.0f * u01(gen) - 1.0f);
+            z += amplitude * (2.0f * u01(gen) - 1.0f);
+            return;
+        }
+
+        // L2: uniform random direction on the unit sphere * radius in [0, amplitude]
+        float gx = norm01(gen);
+        float gy = norm01(gen);
+        float gz = norm01(gen);
+        float len = std::sqrt(gx * gx + gy * gy + gz * gz);
+        if (len < 1e-20f) {
+            gx = 1.0f;
+            gy = 0.0f;
+            gz = 0.0f;
+            len = 1.0f;
+        }
+        const float r = amplitude * u01(gen);
+        const float scale = r / len;
+        x += gx * scale;
+        y += gy * scale;
+        z += gz * scale;
+    }
+
     /**
      * @brief Generates synthetic QM9-like molecules with configurable atom sizes, isometric copies, and noise.
      * @param store Reference to MolecularDatasetStore to populate.
@@ -19,20 +73,24 @@ public:
      * @param copiesPerMolecule Number of rotated/noisy isometric variants per base.
      * @param minAtoms Minimum number of atoms per molecule.
      * @param maxAtoms Maximum number of atoms per molecule.
-     * @param noiseSigma Standard deviation of Gaussian-like noise added to isometric copies.
+     * @param noiseSigma Perturbation amplitude added to isometric copies (L2 radius bound by default).
+     * @param metric Perturbation metric: NoiseMetric::L2 (default) or NoiseMetric::LINF.
      */
-    static size_t generate(MolecularDatasetStore& store, size_t numBaseMolecules = 50, size_t copiesPerMolecule = 3, 
-                           size_t minAtoms = 5, size_t maxAtoms = 25, float noiseSigma = 0.01f) 
+  static size_t generate(MolecularDatasetStore& store, size_t numBaseMolecules = 50, size_t copiesPerMolecule = 3,
+                           size_t minAtoms = 5, size_t maxAtoms = 25, float noiseSigma = 0.01f,
+                           NoiseMetric metric = NoiseMetric::L2, bool shuffleCopies = true)
     {
-        std::cout << "[SyntheticGenerator] Generating synthetic molecular dataset (Atoms: " << minAtoms << "-" << maxAtoms << ")...\n";
-        
+        std::cout << "[SyntheticGenerator] Generating synthetic molecular dataset (Atoms: "
+                  << minAtoms << "-" << maxAtoms << ", metric=" << noiseMetricName(metric)
+                  << ", shuffle=" << (shuffleCopies ? "1" : "0") << ")...\n";
+
         const std::vector<std::string> atomTypes = {"C", "N", "O", "F", "H"};
-        std::random_device rd;
-        std::mt19937 gen(42); 
+        std::mt19937 gen(42);
         std::uniform_int_distribution<size_t> atomCountDist(minAtoms, maxAtoms);
         std::uniform_int_distribution<size_t> typeDist(0, atomTypes.size() - 1);
         std::uniform_real_distribution<float> coordDist(-3.0f, 3.0f);
-        std::uniform_real_distribution<float> noiseDist(-noiseSigma, noiseSigma);
+        std::uniform_real_distribution<float> u01(0.0f, 1.0f);
+        std::normal_distribution<float> norm01(0.0f, 1.0f);
         std::uniform_real_distribution<float> rotDist(-3.14159f, 3.14159f);
 
         size_t totalGenerated = 0;
@@ -52,7 +110,7 @@ public:
 
             std::string baseFilename = "synth_mol_" + std::to_string(b) + "_base.xyz";
             std::string baseComment = "Generated QM9-like base molecule " + std::to_string(b);
-            
+
             store.addSyntheticEntry(baseFilename, baseComment, baseAtoms);
             totalGenerated++;
 
@@ -62,6 +120,10 @@ public:
             float cz = std::cos(rz), sz = std::sin(rz);
 
             for (size_t c = 0; c < copiesPerMolecule; ++c) {
+                std::vector<size_t> perm(numAtoms);
+                std::iota(perm.begin(), perm.end(), size_t(0));
+                if (shuffleCopies) std::shuffle(perm.begin(), perm.end(), gen);
+
                 std::vector<AtomRecord> copyAtoms(numAtoms);
                 for (size_t i = 0; i < numAtoms; ++i) {
                     float x = baseAtoms[i].x;
@@ -76,11 +138,12 @@ public:
                     float z2 = -x1 * sy + z1 * cy;
                     float y2 = y1;
 
-                    float xFinal = x2 * cz - y2 * sz + noiseDist(gen);
-                    float yFinal = x2 * sz + y2 * cz + noiseDist(gen);
-                    float zFinal = z2 + noiseDist(gen);
+                    float xFinal = x2 * cz - y2 * sz;
+                    float yFinal = x2 * sz + y2 * cz;
+                    float zFinal = z2;
+                    applyNoise3D(xFinal, yFinal, zFinal, noiseSigma, metric, gen, u01, norm01);
 
-                    copyAtoms[i] = {
+                    copyAtoms[perm[i]] = {
                         baseAtoms[i].symbol,
                         xFinal,
                         yFinal,
@@ -90,7 +153,8 @@ public:
                 }
 
                 std::string copyFilename = "synth_mol_" + std::to_string(b) + "_copy_" + std::to_string(c) + ".xyz";
-                std::string copyComment = "Isometric copy " + std::to_string(c) + " of base " + std::to_string(b);
+                std::string copyComment = "Isometric copy " + std::to_string(c) + " of base " + std::to_string(b) +
+                                          " (shuffled=" + (shuffleCopies ? "1" : "0") + ")";
 
                 store.addSyntheticEntry(copyFilename, copyComment, copyAtoms);
                 totalGenerated++;
@@ -134,29 +198,29 @@ public:
 
     static const char* degenerateKindName(unsigned kind) {
         switch (kind) {
-            case DEG_COLLINEAR:         return "collinear";
-            case DEG_NEAR_COLLINEAR:    return "nearcollinear";
-            case DEG_PLANAR:            return "planar";
-            case DEG_NEAR_PLANAR:       return "nearplanar";
-            case DEG_COINCIDENT:        return "coincident";
-            case DEG_NEAR_COINCIDENT:   return "nearcoincident";
-            case DEG_DUPLICATE_POINTS:  return "duplicates";
-            case DEG_EQUAL_SPACED_LINE: return "equalline";
-            case DEG_CENTROSYMMETRIC:   return "centrosym";
-            case DEG_REGULAR_POLYGON:   return "polygon";
-            case DEG_CUBE_SHELLS:       return "cubeshells";
-            case DEG_LINE_PLUS_OUTLIER: return "lineoutlier";
-            case DEG_TINY_SCALE:        return "tinyscale";
-            case DEG_FAR_COLLINEAR:     return "farcollinear";
-            case DEG_TWO_ATOMS:         return "twoatoms";
+            case DEG_COLLINEAR:            return "collinear";
+            case DEG_NEAR_COLLINEAR:       return "nearcollinear";
+            case DEG_PLANAR:               return "planar";
+            case DEG_NEAR_PLANAR:          return "nearplanar";
+            case DEG_COINCIDENT:           return "coincident";
+            case DEG_NEAR_COINCIDENT:      return "nearcoincident";
+            case DEG_DUPLICATE_POINTS:     return "duplicates";
+            case DEG_EQUAL_SPACED_LINE:    return "equalline";
+            case DEG_CENTROSYMMETRIC:      return "centrosym";
+            case DEG_REGULAR_POLYGON:      return "polygon";
+            case DEG_CUBE_SHELLS:          return "cubeshells";
+            case DEG_LINE_PLUS_OUTLIER:    return "lineoutlier";
+            case DEG_TINY_SCALE:           return "tinyscale";
+            case DEG_FAR_COLLINEAR:        return "farcollinear";
+            case DEG_TWO_ATOMS:            return "twoatoms";
             case DEG_NEAR_CENTROSYMMETRIC: return "nearcentrosym";
-            case DEG_MIRROR_PLANE:      return "mirror";
-            case DEG_NEAR_MIRROR_PLANE: return "nearmirror";
-            case DEG_PRISM:             return "prism";
-            case DEG_NEAR_PRISM:        return "nearprism";
-            case DEG_NEAR_POLYGON:      return "nearpolygon";
-            case DEG_NEAR_CUBE_SHELLS:  return "nearcubeshells";
-            default:                    return "unknown";
+            case DEG_MIRROR_PLANE:         return "mirror";
+            case DEG_NEAR_MIRROR_PLANE:    return "nearmirror";
+            case DEG_PRISM:                return "prism";
+            case DEG_NEAR_PRISM:           return "nearprism";
+            case DEG_NEAR_POLYGON:         return "nearpolygon";
+            case DEG_NEAR_CUBE_SHELLS:     return "nearcubeshells";
+            default:                       return "unknown";
         }
     }
 
@@ -170,67 +234,47 @@ public:
 
     /// Parses "collinear,nearplanar,symmetric" -> bitmask. Accepts every name from degenerateKindName()
     /// plus the groups: all | degenerate | symmetric | nearsymmetric. Unknown tokens are appended to *unknown.
-  static unsigned parseDegenerateKinds(const std::string& list, std::string* unknown = nullptr) {
-    unsigned mask = 0;
-    std::stringstream ss(list);
-    std::string tok;
-    
-    while (std::getline(ss, tok, ',')) {
-        // Trim whitespace
-        tok.erase(tok.begin(), std::find_if(tok.begin(), tok.end(), [](unsigned char ch) {
-            return !std::isspace(ch);
-        }));
-        tok.erase(std::find_if(tok.rbegin(), tok.rend(), [](unsigned char ch) {
-            return !std::isspace(ch);
-        }).base(), tok.end());
+    static unsigned parseDegenerateKinds(const std::string& list, std::string* unknown = nullptr) {
+        unsigned mask = 0;
+        std::stringstream ss(list);
+        std::string tok;
 
-        if (tok.empty()) continue;
-        std::transform(tok.begin(), tok.end(), tok.begin(), [](unsigned char ch) { 
-            return std::tolower(ch); 
-        });
+        while (std::getline(ss, tok, ',')) {
+            // Trim whitespace
+            tok.erase(tok.begin(), std::find_if(tok.begin(), tok.end(), [](unsigned char ch) {
+                return !std::isspace(ch);
+            }));
+            tok.erase(std::find_if(tok.rbegin(), tok.rend(), [](unsigned char ch) {
+                return !std::isspace(ch);
+            }).base(), tok.end());
 
-        if (tok == "all") { mask |= DEG_ALL; continue; }
-        if (tok == "degenerate") { mask |= DEG_GROUP_DEGENERATE; continue; }
-        if (tok == "symmetric") { mask |= DEG_GROUP_SYMMETRIC; continue; }
-        if (tok == "nearsymmetric") { mask |= DEG_GROUP_NEAR_SYMMETRIC; continue; }
+            if (tok.empty()) continue;
+            std::transform(tok.begin(), tok.end(), tok.begin(), [](unsigned char ch) {
+                return static_cast<char>(std::tolower(ch));
+            });
 
-        bool found = false;
-        for (unsigned bit = 0; bit < NUM_DEG_KINDS; ++bit) {
-            if (tok == degenerateKindName(1u << bit)) {
-                mask |= (1u << bit);
-                found = true;
-                break;
+            if (tok == "all") { mask |= DEG_ALL; continue; }
+            if (tok == "degenerate") { mask |= DEG_GROUP_DEGENERATE; continue; }
+            if (tok == "symmetric") { mask |= DEG_GROUP_SYMMETRIC; continue; }
+            if (tok == "nearsymmetric") { mask |= DEG_GROUP_NEAR_SYMMETRIC; continue; }
+
+            bool found = false;
+            for (unsigned bit = 0; bit < NUM_DEG_KINDS; ++bit) {
+                if (tok == degenerateKindName(1u << bit)) {
+                    mask |= (1u << bit);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found && unknown) {
+                *unknown += (unknown->empty() ? "" : ", ") + tok;
             }
         }
-        if (!found && unknown) {
-            *unknown += (unknown->empty() ? "" : ", ") + tok;
-        }
+        return mask;
     }
-    return mask;
-}
 
     /**
      * @brief Generates degenerate / near-degenerate point clouds (plus rotated, translated, shuffled copies).
-     *
-     * Each selected category gets `basesPerKind` base clouds. Every base is followed by `copiesPerBase`
-     * copies: random proper rotation + random translation + optional atom reordering + isotropic noise.
-     * Entry names look like  synth_deg_<kind>_<b>_base.xyz / synth_deg_<kind>_<b>_copy_<c>.xyz,
-     * so the evaluator test can pair base <-> copies by name and group results by category.
-     *
-     * @param kindMask      OR of DegenerateKind flags (DEG_ALL = everything).
-     * @param basesPerKind  Base clouds per category.
-     * @param copiesPerBase Copies per base.
-     * @param minAtoms      Min atoms (clamped to >=2; categories needing more are bumped automatically).
-     * @param maxAtoms      Max atoms (clamped to <=64, the evaluator's MAX_VERTICES).
-     * @param noiseSigma    Per-coordinate uniform noise on COPIES. 0 keeps degenerate copies exactly degenerate;
-     *                      >0 makes B 3D-noisy while A (the base) stays degenerate. Note: if noiseSigma >> nearEps,
-     *                      the near-degenerate structure is swamped in the copy.
-     * @param nearEps       Jitter amplitude for NEAR_* categories. <=0 sweeps {1e-7..1e-2} across bases so
-     *                      you land on both sides of the evaluator's collinearity threshold.
-     * @param shuffleCopies Randomly permute atom order in copies so the matching is non-trivial.
-     * @param seed          RNG seed (deterministic).
-     * @param singleElement If true every atom is "C". Needed for symmetric categories if you run the evaluator with
-     *                      requireSameSymbol, otherwise random symbols break the symmetry you want to test.
      */
     static size_t generateDegenerate(MolecularDatasetStore& store,
                                      unsigned kindMask = DEG_ALL,
@@ -242,14 +286,16 @@ public:
                                      float nearEps = 0.0f,
                                      bool shuffleCopies = true,
                                      unsigned seed = 1234,
-                                     bool singleElement = false)
+                                     bool singleElement = false,
+                                     NoiseMetric metric = NoiseMetric::L2)
     {
         const size_t MAXV = 64;
         minAtoms = std::max<size_t>(2, minAtoms);
         maxAtoms = std::min(MAXV, std::max(minAtoms, maxAtoms));
 
         std::cout << "[SyntheticGenerator] Generating degenerate clouds (mask=0x" << std::hex << kindMask << std::dec
-                  << ", atoms " << minAtoms << "-" << maxAtoms << ")...\n";
+                  << ", atoms " << minAtoms << "-" << maxAtoms
+                  << ", metric=" << noiseMetricName(metric) << ")...\n";
 
         const std::vector<std::string> atomTypes = {"C", "N", "O", "F", "H"};
         const float epsSweep[] = {1e-7f, 1e-6f, 1e-5f, 1e-4f, 1e-3f, 1e-2f};
@@ -257,16 +303,15 @@ public:
         std::uniform_int_distribution<size_t> atomCountDist(minAtoms, maxAtoms);
         std::uniform_int_distribution<size_t> typeDist(0, atomTypes.size() - 1);
         std::uniform_real_distribution<float> U01(0.0f, 1.0f);
+        std::normal_distribution<float> norm01(0.0f, 1.0f);
         std::uniform_real_distribution<float> coordDist(-3.0f, 3.0f);
         std::uniform_real_distribution<float> rotDist(-3.14159f, 3.14159f);
         std::uniform_real_distribution<float> shiftDist(-5.0f, 5.0f);
-        std::uniform_real_distribution<float> noiseDist(-std::max(noiseSigma, 0.0f), std::max(noiseSigma, 0.0f));
 
         struct V3 { float x, y, z; };
         auto cross = [](const V3& a, const V3& b) { return V3{a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x}; };
         auto normalize = [](V3 v) { float l = std::sqrt(v.x*v.x + v.y*v.y + v.z*v.z); if (l < 1e-20f) return V3{1,0,0}; return V3{v.x/l, v.y/l, v.z/l}; };
         auto randDir = [&]() {
-            // rejection sampling on the unit ball -> uniform direction
             for (;;) {
                 V3 v{coordDist(gen) / 3.0f, coordDist(gen) / 3.0f, coordDist(gen) / 3.0f};
                 float l2 = v.x*v.x + v.y*v.y + v.z*v.z;
@@ -400,7 +445,7 @@ public:
                         P[i] = p;
                         P[half + i] = {p.x - 2*d*w.x, p.y - 2*d*w.y, p.z - 2*d*w.z};
                     }
-                    if (n % 2) { // odd atom lies in the mirror plane
+                    if (n % 2) {
                         V3 p{coordDist(gen), coordDist(gen), coordDist(gen)};
                         float d = p.x*w.x + p.y*w.y + p.z*w.z;
                         P[n - 1] = {p.x - d*w.x, p.y - d*w.y, p.z - d*w.z};
@@ -419,7 +464,7 @@ public:
                         P[i]     = {ring.x + h*ax.x, ring.y + h*ax.y, ring.z + h*ax.z};
                         P[m + i] = {ring.x - h*ax.x, ring.y - h*ax.y, ring.z - h*ax.z};
                     }
-                    for (size_t i = 2 * m; i < n; ++i) P[i] = {0, 0, 0}; // odd atom on the C_n axis
+                    for (size_t i = 2 * m; i < n; ++i) P[i] = {0, 0, 0};
                     break;
                 }
                 case DEG_TINY_SCALE: {
@@ -433,9 +478,7 @@ public:
                                              DEG_NEAR_POLYGON | DEG_NEAR_CUBE_SHELLS;
                 if (kind & nearSymMask) {
                     for (auto& q : P) {
-                        q.x += eps * (2.0f * U01(gen) - 1.0f);
-                        q.y += eps * (2.0f * U01(gen) - 1.0f);
-                        q.z += eps * (2.0f * U01(gen) - 1.0f);
+                        applyNoise3D(q.x, q.y, q.z, eps, metric, gen, U01, norm01);
                     }
                     epsUsed = eps;
                 }
@@ -473,7 +516,9 @@ public:
                         float xf = x2 * cz - y2 * sz + tx;
                         float yf = x2 * sz + y2 * cz + ty;
                         float zf = z2 + tz;
-                        if (noiseSigma > 0.0f) { xf += noiseDist(gen); yf += noiseDist(gen); zf += noiseDist(gen); }
+                        if (noiseSigma > 0.0f) {
+                            applyNoise3D(xf, yf, zf, noiseSigma, metric, gen, U01, norm01);
+                        }
                         atoms[perm[i]] = {sym[i], xf, yf, zf, 0.0};
                     }
                     store.addSyntheticEntry(tag + "_copy_" + std::to_string(c) + ".xyz",

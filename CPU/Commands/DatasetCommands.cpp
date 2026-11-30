@@ -201,6 +201,7 @@ namespace Commands
             { xyzStore.clearAll(); });
 
         // Generate synthetic
+        // Generate synthetic
         ui.registerCommand(
             "generate", "[base_count] [copies_per_base] [min_atoms] [max_atoms] [noise_sigma] [key=val ...]",
             "Generates synthetic molecules: random QM9-like clouds, or degenerate / symmetric stress-test clouds.",
@@ -284,18 +285,37 @@ namespace Commands
                     std::swap(minAtoms, maxAtoms);
                 }
 
+                SyntheticMoleculeGenerator::NoiseMetric metric = SyntheticMoleculeGenerator::NoiseMetric::L2;
+                if (kv.count("metric"))
+                {
+                    std::string mVal = kv["metric"];
+                    std::string mLower = mVal;
+                    std::transform(mLower.begin(), mLower.end(), mLower.begin(), [](unsigned char c) { return std::tolower(c); });
+                    if (mLower != "l2" && mLower != "euclidean" && mLower != "euclid" &&
+                        mLower != "linf" && mLower != "l_inf" && mLower != "chebyshev" && mLower != "box")
+                    {
+                        std::cout << "[Error] Unknown noise metric '" << mVal << "' (use 'l2' or 'linf').\n";
+                        return;
+                    }
+                    metric = SyntheticMoleculeGenerator::parseNoiseMetric(mVal, SyntheticMoleculeGenerator::NoiseMetric::L2);
+                }
+
+                const bool shuffle = kv.count("shuffle") ? asBool(kv["shuffle"]) : true;
+
                 // --- Standard QM9-like Generation ---
                 if (!degenerate)
                 {
-                    for (const char *k : {"kinds", "eps", "shuffle", "seed", "single"})
+                    for (const char *k : {"kinds", "eps", "seed", "single"})
                     {
                         if (kv.count(k))
                             std::cout << "Note: '" << k << "' only applies to mode=degenerate (ignored).\n";
                     }
 
                     std::cout << "[Command] Generating " << baseMols << " base standard molecule(s) with "
-                              << copies << " copies each (Total: " << baseMols * (1 + copies) << ")...\n";
-                    SyntheticMoleculeGenerator::generate(xyzStore, baseMols, copies, minAtoms, maxAtoms, noise);
+                              << copies << " copies each (Total: " << baseMols * (1 + copies)
+                              << ", metric=" << SyntheticMoleculeGenerator::noiseMetricName(metric)
+                              << ", shuffle=" << (shuffle ? "1" : "0") << ")...\n";
+                    SyntheticMoleculeGenerator::generate(xyzStore, baseMols, copies, minAtoms, maxAtoms, noise, metric, shuffle);
                     return;
                 }
 
@@ -329,6 +349,8 @@ namespace Commands
                     std::cout << activeKindNames[i] << (i + 1 < activeKindNames.size() ? ", " : "\n");
                 std::cout << "  - Bases per kind : " << baseMols << "\n"
                           << "  - Copies per base: " << copies << "\n"
+                          << "  - Noise metric   : " << SyntheticMoleculeGenerator::noiseMetricName(metric) << "\n"
+                          << "  - Shuffle copies : " << (shuffle ? "1" : "0") << "\n"
                           << "  - Total expected : " << totalExpected << " molecules\n";
 
                 float eps = 0.0f;
@@ -344,21 +366,24 @@ namespace Commands
                     return;
                 }
 
-                const bool shuffle = kv.count("shuffle") ? asBool(kv["shuffle"]) : true;
-                const bool single  = kv.count("single")  ? asBool(kv["single"])  : false;
+                const bool single = kv.count("single") ? asBool(kv["single"]) : false;
 
                 SyntheticMoleculeGenerator::generateDegenerate(xyzStore, mask, baseMols, copies, minAtoms, maxAtoms,
-                                                               noise, eps, shuffle, seed, single);
+                                                               noise, eps, shuffle, seed, single, metric);
             },
             "  Modes:\n"
             "    standard (default): random QM9-like molecules; positional args are\n"
             "      base_count (50), copies_per_base (3), min_atoms (5), max_atoms (25), noise_sigma (0.01)\n"
             "    degenerate: stress-test clouds for the aligner; base_count means bases PER KIND\n"
             "      (defaults: 10, 3, 4, 25, noise 0.0). Atom count is clamped to 2..64.\n\n"
+            "  Common key=val options (all modes):\n"
+            "    metric=<l2|linf> : Perturbation metric for noise_sigma and near-* jitter (default: l2)\n"
+            "                       l2   = spherical/Euclidean perturbation up to noise/eps\n"
+            "                       linf = independent per-axis uniform box jitter in [-noise, +noise]\n"
+            "    shuffle=<0/1>  : Randomly permute atom order in every copy (default: 1)\n\n"
             "  Parameters for mode=degenerate (mode=degenerate is implied by kinds=):\n"
             "    kinds=<list>   : comma-separated kinds or groups (default: all)\n"
             "    eps=<float>    : jitter for near-* kinds; <=0 sweeps 1e-7..1e-2 across bases (default: 0)\n"
-            "    shuffle=<0/1>  : randomly permute atom order in copies (default: 1)\n"
             "    single=<0/1>   : give every atom symbol C; use with symbol=1 on symmetric kinds (default: 0)\n"
             "    seed=<int>     : RNG seed (default: 1234)\n\n"
             "  Kinds:\n"
@@ -372,8 +397,10 @@ namespace Commands
             "        optimality is not guaranteed for 1D/2D bases (see aligner refine=).\n\n"
             "  Examples:\n"
             "    generate 100 3 5 25 0.01\n"
+            "    generate 100 3 5 25 0.01 metric=linf shuffle=0\n"
             "    generate 10 3 4 25 0 mode=degenerate kinds=collinear,nearcollinear eps=0\n"
-            "    generate 20 2 6 30 0 kinds=symmetric,nearsymmetric single=1 seed=7");
+            "    generate 20 2 6 30 0 kinds=symmetric,nearsymmetric single=1 seed=7 metric=l2");
+  
         // Expand all molecules into atomic neighborhood clouds
         ui.registerCommand(
             "expand_atoms", "",
