@@ -150,7 +150,6 @@ void computeCloudGeometryMetrics(const std::vector<CloudAlignmentEvaluator::Poin
     cy /= static_cast<double>(n);
     cz /= static_cast<double>(n);
 
-    // Exact diameter for N <= 500, fast 3-pass farthest-pair heuristic for larger N
     double maxDist = 0.0;
     if (n <= 500)
     {
@@ -200,7 +199,6 @@ void computeCloudGeometryMetrics(const std::vector<CloudAlignmentEvaluator::Poin
     }
     diameter = std::max(maxDist, 1e-12);
 
-    // Triangle area metric Delta A
     const size_t stride = (n > 60) ? std::max<size_t>(1, n / 30) : 1;
     double maxArea = 0.0;
     for (size_t i = 0; i < n; i += stride)
@@ -226,7 +224,6 @@ void computeCloudGeometryMetrics(const std::vector<CloudAlignmentEvaluator::Poin
     }
     deltaArea = maxArea;
 
-    // Aspect ratio rho
     double sumR2 = 0.0;
     for (const auto &p : pts)
     {
@@ -303,6 +300,9 @@ void ScientificExperiments::computeRuntimeStats(const std::vector<double> &sampl
 
 size_t ScientificExperiments::computeLargeReps(size_t n, size_t maxReps, size_t minReps)
 {
+    if (minReps >= maxReps)
+        return maxReps;
+
     maxReps = std::max<size_t>(1, maxReps);
     minReps = std::max<size_t>(1, std::min(minReps, maxReps));
     if (n <= 250)
@@ -320,7 +320,7 @@ size_t ScientificExperiments::computeLargeReps(size_t n, size_t maxReps, size_t 
 ScientificExperiments::GeneratedPair ScientificExperiments::generateSyntheticPair(
     size_t n,
     const std::string &distribution,
-    double relNoise,
+    double absNoise,
     double coordScale,
     uint64_t seed,
     SyntheticMoleculeGenerator::NoiseMetric metric,
@@ -348,12 +348,7 @@ ScientificExperiments::GeneratedPair ScientificExperiments::generateSyntheticPai
         out.symbolsA[i] = requireSameSymbol ? palette[symDist(rng)] : "C";
     }
 
-    if (distribution == "uniform_cube")
-    {
-        for (size_t i = 0; i < n; ++i)
-            out.cloudA[i] = {boxDist(rng), boxDist(rng), boxDist(rng)};
-    }
-    else if (distribution == "uniform_sphere")
+    if (distribution == "uniform_sphere")
     {
         for (size_t i = 0; i < n; ++i)
         {
@@ -397,7 +392,7 @@ ScientificExperiments::GeneratedPair ScientificExperiments::generateSyntheticPai
         for (size_t i = 0; i < n; ++i)
             out.cloudA[i] = {boxDist(rng) * 2.0f, perpJitter * norm01(rng), perpJitter * norm01(rng)};
     }
-    else // "general"
+    else if (distribution == "general")
     {
         for (size_t i = 0; i < n; ++i)
         {
@@ -409,6 +404,11 @@ ScientificExperiments::GeneratedPair ScientificExperiments::generateSyntheticPai
             };
         }
     }
+    else
+    {
+        for (size_t i = 0; i < n; ++i)
+            out.cloudA[i] = {boxDist(rng), boxDist(rng), boxDist(rng)};
+    }
 
     const float fScale = static_cast<float>(coordScale);
     for (auto &p : out.cloudA)
@@ -419,7 +419,8 @@ ScientificExperiments::GeneratedPair ScientificExperiments::generateSyntheticPai
     }
 
     computeCloudGeometryMetrics(out.cloudA, out.diameterA, out.deltaArea, out.aspectRho);
-    const float noiseSigma = static_cast<float>(relNoise * out.diameterA);
+    
+    const float noiseSigma = static_cast<float>(absNoise);
     out.noiseSigma = static_cast<double>(noiseSigma);
 
     buildRotationFromEuler(angleDist(rng), angleDist(rng), angleDist(rng), out.gtRotation);
@@ -489,6 +490,7 @@ TrialRecord ScientificExperiments::evalPairDist(
     {
         auto tInitStart = std::chrono::steady_clock::now();
         AlignmentOptions opt = cfg.pairOpt;
+
         std::vector<std::string> symsA = pair.symbolsA;
         std::vector<std::string> symsB = pair.symbolsB;
         if (opt.requireSameSymbol)
@@ -504,8 +506,10 @@ TrialRecord ScientificExperiments::evalPairDist(
             (void)CloudAlignmentEvaluator::alignAndEvaluate(pair.cloudA, pair.cloudB, opt);
         }
 
+        const bool hasDeadline = (cfg.timeoutSec > 0.0 && cfg.timeoutSec < 1e7);
         const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::duration<double>(cfg.timeoutSec);
+                              std::chrono::duration<double>(hasDeadline ? cfg.timeoutSec : 1e9);
+
         std::vector<double> timesMs;
         timesMs.reserve(5);
         AlignmentResult lastRes;
@@ -513,7 +517,7 @@ TrialRecord ScientificExperiments::evalPairDist(
         const size_t timedRepeats = 3;
         for (size_t r = 0; r < timedRepeats; ++r)
         {
-            if (std::chrono::steady_clock::now() > deadline)
+            if (hasDeadline && std::chrono::steady_clock::now() > deadline)
             {
                 rec.status = "timeout";
                 rec.detail = "Exceeded timeoutSec=" + std::to_string(cfg.timeoutSec);
@@ -524,7 +528,7 @@ TrialRecord ScientificExperiments::evalPairDist(
             auto t1 = std::chrono::steady_clock::now();
             timesMs.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
 
-            if (std::chrono::steady_clock::now() > deadline)
+            if (hasDeadline && std::chrono::steady_clock::now() > deadline)
             {
                 rec.status = "timeout";
                 rec.detail = "Exceeded timeoutSec=" + std::to_string(cfg.timeoutSec);
@@ -614,6 +618,7 @@ TrialRecord ScientificExperiments::evalBigAlignerDist(
     {
         auto tInitStart = std::chrono::steady_clock::now();
         BigAlignmentOptions opt = cfg.bigOpt;
+
         std::vector<std::string> symsA = pair.symbolsA;
         std::vector<std::string> symsB = pair.symbolsB;
         if (opt.requireSameSymbol)
@@ -624,15 +629,16 @@ TrialRecord ScientificExperiments::evalBigAlignerDist(
         auto tInitEnd = std::chrono::steady_clock::now();
         rec.initMs = std::chrono::duration<double, std::milli>(tInitEnd - tInitStart).count();
 
-        // Warm-up on small-to-moderate clouds
         const size_t effectiveWarmups = (n >= 5000) ? 0 : cfg.warmupRuns;
         for (size_t w = 0; w < effectiveWarmups; ++w)
         {
             (void)BigCloudAlignmentEvaluator::alignAndEvaluate(pair.cloudA, pair.cloudB, opt);
         }
 
+        const bool hasDeadline = (cfg.timeoutSec > 0.0 && cfg.timeoutSec < 1e7);
         const auto deadline = std::chrono::steady_clock::now() +
-                              std::chrono::duration<double>(cfg.timeoutSec);
+                              std::chrono::duration<double>(hasDeadline ? cfg.timeoutSec : 1e9);
+
         std::vector<double> timesMs;
         timesMs.reserve(5);
         BigAlignmentResult lastRes;
@@ -640,7 +646,7 @@ TrialRecord ScientificExperiments::evalBigAlignerDist(
         const size_t timedRepeats = (n >= 5000) ? 1 : ((n >= 1000) ? 2 : 3);
         for (size_t r = 0; r < timedRepeats; ++r)
         {
-            if (std::chrono::steady_clock::now() > deadline)
+            if (hasDeadline && std::chrono::steady_clock::now() > deadline)
             {
                 rec.status = "timeout";
                 rec.detail = "Exceeded timeoutSec=" + std::to_string(cfg.timeoutSec);
@@ -651,7 +657,7 @@ TrialRecord ScientificExperiments::evalBigAlignerDist(
             auto t1 = std::chrono::steady_clock::now();
             timesMs.push_back(std::chrono::duration<double, std::milli>(t1 - t0).count());
 
-            if (std::chrono::steady_clock::now() > deadline)
+            if (hasDeadline && std::chrono::steady_clock::now() > deadline)
             {
                 rec.status = "timeout";
                 rec.detail = "Exceeded timeoutSec=" + std::to_string(cfg.timeoutSec);
@@ -733,7 +739,7 @@ void ScientificExperiments::writeCsvHeaderIfNeeded(const std::string &path, bool
     if (out.is_open())
     {
         out << "experiment_id,category,seed,algorithm,cloud_size,trial_index,distribution,"
-               "noise_rel,noise_sigma,coord_scale,diameter_a,delta_area,aspect_rho,"
+               "noise_abs,noise_sigma,coord_scale,diameter_a,delta_area,aspect_rho,"
                "status,init_ms,runtime_min_ms,runtime_median_ms,runtime_mean_ms,"
                "runtime_std_ms,runtime_p90_ms,last_runtime_ms,bottleneck_dist,"
                "rotation_frob_err,translation_err,matching_err,matched_count,"
@@ -797,22 +803,11 @@ void ScientificExperiments::writeMetadataCsv(
     if (!out.is_open())
         return;
 
-    auto joinSizes = [](const std::vector<size_t> &v) {
+    auto joinVec = [](const auto &vec) {
         std::ostringstream oss;
-        for (size_t i = 0; i < v.size(); ++i)
-            oss << v[i] << (i + 1 < v.size() ? ";" : "");
-        return oss.str();
-    };
-    auto joinStrings = [](const std::vector<std::string> &v) {
-        std::ostringstream oss;
-        for (size_t i = 0; i < v.size(); ++i)
-            oss << v[i] << (i + 1 < v.size() ? ";" : "");
-        return oss.str();
-    };
-    auto joinDoubles = [](const std::vector<double> &v) {
-        std::ostringstream oss;
-        for (size_t i = 0; i < v.size(); ++i)
-            oss << v[i] << (i + 1 < v.size() ? ";" : "");
+        for (size_t i = 0; i < vec.size(); ++i) {
+            oss << vec[i] << (i + 1 < vec.size() ? ";" : "");
+        }
         return oss.str();
     };
 
@@ -824,14 +819,15 @@ void ScientificExperiments::writeMetadataCsv(
     out << "output_dir," << csvEscape(cfg.outputDir) << "\n";
     out << "master_seed," << cfg.seed << "\n";
     out << "noise_metric," << SyntheticMoleculeGenerator::noiseMetricName(cfg.noiseMetric) << "\n";
-    out << "small_sizes," << csvEscape(joinSizes(cfg.smallSizes)) << "\n";
+    out << "noise_mode,absolute\n";
+    out << "small_sizes," << csvEscape(joinVec(cfg.smallSizes)) << "\n";
     out << "small_pairs_per_size," << cfg.smallPairsPerSize << "\n";
-    out << "large_sizes," << csvEscape(joinSizes(cfg.largeSizes)) << "\n";
+    out << "large_sizes," << csvEscape(joinVec(cfg.largeSizes)) << "\n";
     out << "large_max_reps," << cfg.largeMaxReps << "\n";
     out << "large_min_reps," << cfg.largeMinReps << "\n";
-    out << "distributions," << csvEscape(joinStrings(cfg.distributions)) << "\n";
-    out << "noise_levels_rel," << csvEscape(joinDoubles(cfg.noiseLevels)) << "\n";
-    out << "coordinate_scales," << csvEscape(joinDoubles(cfg.coordinateScales)) << "\n";
+    out << "distributions," << csvEscape(joinVec(cfg.distributions)) << "\n";
+    out << "noise_levels_abs," << csvEscape(joinVec(cfg.noiseLevels)) << "\n";
+    out << "coordinate_scales," << csvEscape(joinVec(cfg.coordinateScales)) << "\n";
     out << "warmup_runs," << cfg.warmupRuns << "\n";
     out << "timeout_sec," << cfg.timeoutSec << "\n";
     out << "big_threads_opt," << cfg.bigOpt.threads << "\n";
@@ -873,7 +869,7 @@ void ScientificExperiments::writeSummaryStatisticsCsv(
     if (!out.is_open())
         return;
 
-    out << "category,algorithm,cloud_size,distribution,noise_rel,coord_scale,"
+    out << "category,algorithm,cloud_size,distribution,noise_abs,coord_scale,"
            "total_runs,ok_count,failed_count,timeout_count,unsupported_count,error_count,"
            "runtime_min_ms,runtime_median_ms,runtime_mean_ms,runtime_std_ms,runtime_p90_ms,"
            "mean_rot_frob_err,mean_trans_err,mean_match_err,max_peak_rss_kb,speedup_vs_pair_dist\n";
@@ -987,6 +983,7 @@ bool ScientificExperiments::run(const ExperimentConfig &cfg)
     std::cout << "=======================================================\n";
     std::cout << "  Phase      : " << cfg.phase << "\n";
     std::cout << "  Output Dir : " << fs::absolute(outDir).string() << "\n";
+    std::cout << "  Noise Mode : ABSOLUTE (coordinate units)\n";
     std::cout << "  CSV Files  :\n";
     std::cout << "    - Small Clouds: " << smallCsvPath << "\n";
     std::cout << "    - Large Clouds: " << largeCsvPath << "\n";
@@ -1009,15 +1006,15 @@ bool ScientificExperiments::run(const ExperimentConfig &cfg)
     const bool runSmall = (cfg.phase == "small" || cfg.phase == "all");
     const bool runLarge = (cfg.phase == "large" || cfg.phase == "all");
     const bool runAblations = (cfg.phase == "ablations" || cfg.phase == "all");
+    const bool runLargeNoise = (cfg.phase == "large_noise" || cfg.phase == "big_noise" || cfg.phase == "standard_large");
 
     std::string primaryDist = cfg.distributions.empty() ? "uniform_cube" : cfg.distributions.front();
     double primaryNoise = cfg.noiseLevels.empty() ? 0.01 : cfg.noiseLevels[std::min<size_t>(3, cfg.noiseLevels.size() - 1)];
     double primaryScale = cfg.coordinateScales.empty() ? 1.0 : cfg.coordinateScales.front();
 
-    // Helper: Appends trial and flushes to disk immediately!
-    auto recordSmall = [&](TrialRecord r, const std::string &dist, double relNoise, double scale) {
+    auto recordSmall = [&](TrialRecord r, const std::string &dist, double absNoise, double scale) {
         r.distribution = dist;
-        r.noiseLevel = relNoise;
+        r.noiseLevel = absNoise;
         r.coordinateScale = scale;
         appendTrialRow(smallOut, r);
         smallOut.flush();
@@ -1025,9 +1022,9 @@ bool ScientificExperiments::run(const ExperimentConfig &cfg)
         ++smallRows;
     };
 
-    auto recordLarge = [&](TrialRecord r, const std::string &dist, double relNoise, double scale) {
+    auto recordLarge = [&](TrialRecord r, const std::string &dist, double absNoise, double scale) {
         r.distribution = dist;
-        r.noiseLevel = relNoise;
+        r.noiseLevel = absNoise;
         r.coordinateScale = scale;
         appendTrialRow(largeOut, r);
         largeOut.flush();
@@ -1051,11 +1048,11 @@ bool ScientificExperiments::run(const ExperimentConfig &cfg)
             for (size_t t = 0; t < cfg.smallPairsPerSize; ++t)
             {
                 const std::string &dist = cfg.distributions[t % cfg.distributions.size()];
-                const double relNoise = cfg.noiseLevels[(t / cfg.distributions.size()) % cfg.noiseLevels.size()];
+                const double absNoise = cfg.noiseLevels[(t / cfg.distributions.size()) % cfg.noiseLevels.size()];
                 const uint64_t trialSeed = cfg.seed ^ (stepCounter++ * 0x9E3779B97F4A7C15ULL);
 
                 GeneratedPair pair = generateSyntheticPair(
-                    n, dist, relNoise, primaryScale, trialSeed,
+                    n, dist, absNoise, primaryScale, trialSeed,
                     cfg.noiseMetric, cfg.pairOpt.requireSameSymbol || cfg.bigOpt.requireSameSymbol);
 
                 if (cfg.storeInDataset && t == 0)
@@ -1070,10 +1067,9 @@ bool ScientificExperiments::run(const ExperimentConfig &cfg)
                 const std::string expId = "small_n" + std::to_string(n) + "_t" + std::to_string(t);
                 TrialRecord recPair = evalPairDist(expId, "small", trialSeed, n, t, pair, cfg);
                 TrialRecord recBig = evalBigAlignerDist(expId, "small", trialSeed, n, t, pair, cfg);
-                recordSmall(recPair, dist, relNoise, primaryScale);
-                recordSmall(recBig, dist, relNoise, primaryScale);
+                recordSmall(recPair, dist, absNoise, primaryScale);
+                recordSmall(recBig, dist, absNoise, primaryScale);
 
-                // Print progress every 50 pairs
                 if ((t + 1) % 50 == 0 || (t + 1) == cfg.smallPairsPerSize)
                 {
                     std::cout << "  progress: " << (t + 1) << "/" << cfg.smallPairsPerSize
@@ -1085,7 +1081,7 @@ bool ScientificExperiments::run(const ExperimentConfig &cfg)
         }
     }
 
-    // 2. Large-cloud experiments
+    // 2. Large-cloud experiments (Standard multi-distribution sweep)
     if (runLarge)
     {
         std::cout << "\n[ScientificExperiments] Running large-cloud experiments ("
@@ -1117,7 +1113,6 @@ bool ScientificExperiments::run(const ExperimentConfig &cfg)
                 TrialRecord recBig = evalBigAlignerDist(expId, "large", trialSeed, n, t, pair, cfg);
                 recordLarge(recBig, dist, primaryNoise, primaryScale);
 
-                // Print real-time progress for each trial
                 std::cout << "  [" << (t + 1) << "/" << reps << "] "
                           << "dist=" << std::left << std::setw(16) << dist << " | "
                           << "runtime: " << std::right << std::fixed << std::setprecision(2)
@@ -1130,31 +1125,83 @@ bool ScientificExperiments::run(const ExperimentConfig &cfg)
         }
     }
 
-    // 3. Additional targeted ablation experiments
+    // 3. Dedicated Large Standard Clouds 2D Sweep: Sizes (N) x Absolute Noise Levels
+    if (runLargeNoise)
+    {
+        const std::string stdDist = cfg.distributions.empty() ? "uniform_cube" : cfg.distributions.front();
+
+        std::cout << "\n=======================================================\n";
+        std::cout << "  Large Standard Cloud 2D Benchmark (Sizes x Absolute Noise Levels)\n";
+        std::cout << "  Algorithm: BigCloudAlignmentEvaluator (ONLY)\n";
+        std::cout << "  Cloud Type: " << stdDist << " (Independent 3D points)\n";
+        std::cout << "  Sizes N: " << cfg.largeSizes.size() << " levels\n";
+        std::cout << "  Noise:   " << cfg.noiseLevels.size() << " levels\n";
+        std::cout << "=======================================================\n\n" << std::flush;
+
+        for (size_t sIdx = 0; sIdx < cfg.largeSizes.size(); ++sIdx)
+        {
+            const size_t n = cfg.largeSizes[sIdx];
+            const size_t reps = computeLargeReps(n, cfg.largeMaxReps, cfg.largeMinReps);
+
+            std::cout << "\n>>> [Size " << (sIdx + 1) << "/" << cfg.largeSizes.size()
+                      << "] N = " << n << " (" << reps << " repetitions per noise level)\n" << std::flush;
+
+            for (double absNoise : cfg.noiseLevels)
+            {
+                std::cout << "  -- Testing noise_abs = " << std::fixed << std::setprecision(5) << absNoise << " --\n" << std::flush;
+
+                for (size_t t = 0; t < reps; ++t)
+                {
+                    const uint64_t trialSeed = cfg.seed ^ (stepCounter++ * 0x7F4A7C159E3779B9ULL);
+
+                    GeneratedPair pair = generateSyntheticPair(
+                        n, stdDist, absNoise, primaryScale, trialSeed,
+                        cfg.noiseMetric, cfg.bigOpt.requireSameSymbol);
+
+                    const std::string expId = "std_n" + std::to_string(n) + "_noise" + std::to_string(absNoise) + "_t" + std::to_string(t);
+
+                    TrialRecord recBig = evalBigAlignerDist(expId, "large_noise_sweep", trialSeed, n, t, pair, cfg);
+                    recordLarge(recBig, stdDist, absNoise, primaryScale);
+
+                    std::cout << "    [" << (t + 1) << "/" << reps << "] "
+                              << "noise=" << std::setw(7) << absNoise << " | "
+                              << "runtime: " << std::right << std::fixed << std::setprecision(2)
+                              << std::setw(8) << recBig.runtimeMedianMs << " ms | "
+                              << "status: " << std::setw(4) << recBig.status << " | "
+                              << "bottleneck: " << std::setprecision(5) << recBig.bottleneckDist << " | "
+                              << "rot_frob: " << std::setprecision(6) << recBig.rotationFrobErr << " | "
+                              << "RAM: " << (recBig.peakRssKb > 0 ? std::to_string(recBig.peakRssKb / 1024) + " MB" : "N/A")
+                              << "\n" << std::flush;
+                }
+            }
+        }
+    }
+
+    // 4. Targeted ablation experiments
     if (runAblations)
     {
         std::cout << "\n[ScientificExperiments] Running targeted ablation experiments...\n" << std::flush;
 
-        // 3a. Noise level ablation
+        // 4a. Noise level ablation
         std::cout << ">>> Ablation: Noise levels sweep...\n" << std::flush;
-        for (double relNoise : cfg.noiseLevels)
+        for (double absNoise : cfg.noiseLevels)
         {
             for (size_t t = 0; t < 5; ++t)
             {
                 const uint64_t trialSeed = cfg.seed ^ (stepCounter++ * 0x94D049BB133111EBULL);
                 GeneratedPair pair = generateSyntheticPair(
-                    32, primaryDist, relNoise, primaryScale, trialSeed,
+                    32, primaryDist, absNoise, primaryScale, trialSeed,
                     cfg.noiseMetric, cfg.pairOpt.requireSameSymbol || cfg.bigOpt.requireSameSymbol);
                 const std::string expId = "abl_noise_t" + std::to_string(t);
                 TrialRecord recPair = evalPairDist(expId, "ablation_noise", trialSeed, 32, t, pair, cfg);
                 TrialRecord recBig = evalBigAlignerDist(expId, "ablation_noise", trialSeed, 32, t, pair, cfg);
-                recordSmall(recPair, primaryDist, relNoise, primaryScale);
-                recordSmall(recBig, primaryDist, relNoise, primaryScale);
+                recordSmall(recPair, primaryDist, absNoise, primaryScale);
+                recordSmall(recBig, primaryDist, absNoise, primaryScale);
             }
-            std::cout << "  noise=" << relNoise << " done\n" << std::flush;
+            std::cout << "  noise=" << absNoise << " done\n" << std::flush;
         }
 
-        // 3b. Degeneracy ablation
+        // 4b. Degeneracy ablation
         std::cout << ">>> Ablation: Geometric degeneracy sweep...\n" << std::flush;
         const std::vector<std::string> degDists = {"nearly_collinear", "nearly_planar", "general"};
         for (const auto &dd : degDists)
@@ -1174,7 +1221,7 @@ bool ScientificExperiments::run(const ExperimentConfig &cfg)
             std::cout << "  degeneracy=" << dd << " done\n" << std::flush;
         }
 
-        // 3c. Coordinate scale ablation
+        // 4c. Coordinate scale ablation
         std::cout << ">>> Ablation: Coordinate scaling sweep...\n" << std::flush;
         for (double sc : cfg.coordinateScales)
         {

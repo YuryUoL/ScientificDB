@@ -489,7 +489,10 @@ private:
             if (opt.anchorWindow > 0.f) break;          // fixed window: single pass
             if (found && bestSq <= w * w) break;        // every frame that could beat the incumbent was in the window
             if (w >= wMax) break;
-            wPrev = w;
+            // Pairs seen in earlier windows may only be skipped once an incumbent exists: before that they
+            // were evaluated under the finite window bound (sigma*w)^2 and may have been rejected merely
+            // because that bound was too small. Without an incumbent, re-enumerate and re-evaluate them.
+            wPrev = found ? w : 0.0f;
             w *= 2.0f;
         }
 

@@ -980,8 +980,9 @@ namespace Commands
 
         // run_experiments
       // run_experiments
-        ui.registerCommand(
-            "run_experiments", "[output_dir] [phase] [key=val ...]",
+       // run_experiments
+                 ui.registerCommand(
+            "run_experiments", "[phase] [output_dir] [key=val ...]",
             "Runs reproducible benchmark suite comparing pair_dist and BigAlignerDist and writes CSV reports.",
             [&xyzStore](std::istringstream &iss)
             {
@@ -1062,15 +1063,18 @@ namespace Commands
                            v == "TRUE" || v == "True" || v == "ON";
                 };
 
+                size_t maxPointsLimit = 0; // 0 = no cap
+
                 std::string token;
                 while (iss >> token)
                 {
                     const size_t eq = token.find('=');
-                    
-                    // Handle positional tokens (no '=' in token)
+
+                    // Positional tokens (e.g. "large_noise", "small", "/path/to/dir")
                     if (eq == std::string::npos)
                     {
-                        if (token == "small" || token == "large" || token == "ablations" || token == "all")
+                        if (token == "small" || token == "large" || token == "ablations" || 
+                            token == "all" || token == "large_noise" || token == "big_noise" || token == "standard_large")
                         {
                             cfg.phase = token;
                         }
@@ -1087,7 +1091,7 @@ namespace Commands
                     }
 
                     const std::string key = token.substr(0, eq);
-                    const std::string val = token.substr(eq + 1);
+                    std::string val = token.substr(eq + 1);
 
                     try
                     {
@@ -1101,12 +1105,23 @@ namespace Commands
                             parseSizeList(val, cfg.smallSizes);
                         else if (key == "small_pairs" || key == "pairs")
                             cfg.smallPairsPerSize = std::stoul(val);
-                        else if (key == "large_sizes")
+                        else if (key == "large_sizes" || key == "sizes")
                             parseSizeList(val, cfg.largeSizes);
                         else if (key == "large_max_reps" || key == "reps" || key == "max_reps")
-                            cfg.largeMaxReps = std::stoul(val);
+                        {
+                            size_t r = std::stoul(val);
+                            cfg.largeMaxReps = r;
+                            cfg.largeMinReps = r; // Forces no logarithmic decay with large N!
+                        }
                         else if (key == "large_min_reps" || key == "min_reps")
                             cfg.largeMinReps = std::stoul(val);
+                        else if (key == "max_points" || key == "max_n" || key == "cap")
+                        {
+                            double mult = 1.0;
+                            if (val.back() == 'k' || val.back() == 'K') { mult = 1000.0; val.pop_back(); }
+                            else if (val.back() == 'm' || val.back() == 'M') { mult = 1000000.0; val.pop_back(); }
+                            maxPointsLimit = static_cast<size_t>(std::stod(val) * mult);
+                        }
                         else if (key == "dists" || key == "distributions" || key == "dist")
                             parseStrList(val, cfg.distributions);
                         else if (key == "noise" || key == "noise_levels")
@@ -1116,7 +1131,11 @@ namespace Commands
                         else if (key == "warmup")
                             cfg.warmupRuns = std::stoul(val);
                         else if (key == "timeout")
-                            cfg.timeoutSec = std::stod(val);
+                        {
+                            double t = std::stod(val);
+                            // 0 or very large disables timeout completely
+                            cfg.timeoutSec = (t <= 0.0 || t > 1e7) ? 0.0 : t;
+                        }
                         else if (key == "flush")
                             cfg.flushEveryRows = std::stoul(val);
                         else if (key == "pair_large")
@@ -1164,29 +1183,37 @@ namespace Commands
                     }
                 }
 
+                // Truncate sizes larger than max_points ceiling if specified
+                if (maxPointsLimit > 0)
+                {
+                    cfg.largeSizes.erase(
+                        std::remove_if(cfg.largeSizes.begin(), cfg.largeSizes.end(),
+                                       [maxPointsLimit](size_t sz) { return sz > maxPointsLimit; }),
+                        cfg.largeSizes.end()
+                    );
+                }
+
                 ScientificExperiments runner(xyzStore);
                 runner.run(cfg);
             },
             "  Execution Controls:\n"
+            "    [phase]            : all | small | large | large_noise | ablations (positional or phase=<mode>)\n"
             "    [dir_path]         : Output directory for CSV reports (positional or out=<dir>)\n"
-            "    [phase]            : all | small | large | ablations (positional or phase=<mode>)\n"
-            "                         - small: compares pair_dist vs BigAlignerDist on small N\n"
-            "                         - large: BigCloudAlignmentEvaluator benchmark on large clouds\n"
             "    out=<dir>          : Output directory (alias: dir=, outdir=, default: ./benchmark_results)\n"
             "    seed=<uint64>      : Master RNG seed (default: 20261130)\n"
-            "    timeout=<sec>      : Per-algorithm timeout in seconds (default: 30.0)\n"
+            "    timeout=<sec>      : Per-algorithm timeout in seconds (0 = disabled/infinite)\n"
             "    flush=<int>        : Flush CSV file every N recorded rows (default: 25)\n"
-            "    warmup=<int>       : Untimed warm-up solves (default: 2; auto-skipped for N>=5000)\n\n"
+            "    warmup=<int>       : Untimed warm-up solves (default: 1; auto-skipped for N>=5000)\n\n"
             "  Cloud Size & Repetition Controls:\n"
             "    small_sizes=<list> : Comma-separated sizes (default: 4,8,12,16,24,32,48,64)\n"
             "    small_pairs=<int>  : Number of pairs generated per small size (default: 1000)\n"
-            "    large_sizes=<list> : Comma-separated sizes, supports k/m suffixes (default: 100..1m)\n"
-            "    large_max_reps=<n> : Max repetitions for large clouds (alias: reps=<n>, default: 100)\n"
-            "    large_min_reps=<n> : Min repetitions on largest clouds (alias: min_reps=<n>, default: 3)\n"
-            "    pair_large=<0/1>   : Also run pair_dist on large clouds (default: 1)\n\n"
+            "    large_sizes=<list> : Comma-separated sizes, supports k/m (e.g. sizes=500,1k,10k,250k)\n"
+            "    max_points=<int>   : Stop benchmark at this ceiling (e.g. max_points=250k)\n"
+            "    reps=<n>           : Repetitions per test (sets min and max reps to prevent decay)\n"
+            "    pair_large=<0/1>   : Also run pair_dist on large clouds (default: 0)\n\n"
             "  Synthetic Perturbations & Geometry:\n"
             "    dists=<list>       : uniform_cube,uniform_sphere,gaussian,multi_cluster,nearly_planar,nearly_collinear,general\n"
-            "    noise=<list>       : Relative noise levels scaled by diameter (default: 0,0.0001,0.001,0.01,0.05,0.1)\n"
+            "    noise=<list>       : Absolute noise levels in coordinate units (e.g. noise=0.0,0.001,0.01,0.05)\n"
             "    scales=<list>      : Coordinate scale factors (default: 1.0)\n"
             "    metric=<L2/Linf>   : Noise perturbation norm (default: L2)\n\n"
             "  BigAligner Performance Options:\n"
@@ -1197,12 +1224,11 @@ namespace Commands
             "    symbol=<0/1>       : Require matching identical element symbols (default: 0)\n"
             "    exact=<0/1>        : 1 = exact minimum bottleneck, 0 = early-exit (default: 1)\n\n"
             "  Examples:\n"
-            "    run_experiments /path/to/results phase=large threads=30\n"
-            "    run_experiments large /path/to/results reps=10 threads=0\n"
-            "    run_experiments phase=large large_sizes=1k,5k,10k,50k,100k reps=5 threads=0\n"
-            "    run_experiments small pairs=500 out=./bench_small\n"
-            "    run_experiments phase=ablations scales=0.01,1.0,100.0 out=./bench_abl");
-
+            "    run_experiments small out=./Tests/Small pairs=100 noise=0.0,0.001,0.01 threads=0\n"
+            "    run_experiments large_noise out=./Tests/Large noise=0.0,0.001,0.01 reps=5 max_points=250k timeout=0 threads=0\n"
+            "    run_experiments large out=./Tests/Bench sizes=1k,5k,10k reps=10 threads=0\n"
+            "    run_experiments ablations out=./Tests/Ablations timeout=60.0"
+        );
         ui.registerAlias("benchmarks", "run_experiments");
         ui.registerAlias("experiments", "run_experiments");
         ui.registerAlias("run_benchmarks", "run_experiments");
